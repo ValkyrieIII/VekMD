@@ -1,0 +1,23 @@
+[package]
+name = "vekmd"
+version = "0.1.0"
+description = "VekMD - A lightweight Windows Markdown reader"
+edition = "2021"
+
+[lib]
+name = "vekmd_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-opener = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+serde = { version = "1", features = ["derive"] }
+notify = { version = "7", features = ["macos_fsevent"] }
+notify-debouncer-mini = "0.5"
+dunce = "1"
