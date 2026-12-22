@@ -4,7 +4,7 @@
 [![CI](https://github.com/ValkyrieIII/VekMD/actions/workflows/ci.yml/badge.svg)](https://github.com/ValkyrieIII/VekMD/actions/workflows/ci.yml)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?logo=windows&logoColor=white)
 
-面向 Windows 的轻量 Markdown 阅读与编辑器，基于 **Tauri v2 + Rust + Svelte 5**。界面与交互按个人审美习惯设计，偏向克制、紧凑，启动快、占用低。
+面向 Windows 的轻量 Markdown 阅读与编辑器，基于 **Tauri v2 + Rust + Svelte 5**。界面与交互参考了Google Antigravity，按个人审美习惯设计，偏向克制、紧凑，启动快、占用低。
 
 ![VekMD 深色主题预览](docs/screenshot-dark.png)
 
