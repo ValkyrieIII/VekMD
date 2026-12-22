@@ -677,6 +677,67 @@ html:not(.dark) .hljs-comment { color: #6e7781; }
 .alert.caution .alert-title { color: var(--alert-caution); }
 article.md .alert p { margin: 0; font-size: 13.5px; color: var(--text); }
 
+/* Safe HTML allowlist: <details>/<summary> & <kbd> */
+article.md details {
+  margin: 0.9em 0;
+  padding: 0 14px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+article.md details[open] {
+  padding-bottom: 12px;
+}
+article.md details > summary {
+  padding: 9px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 120ms ease;
+}
+article.md details > summary::-webkit-details-marker { display: none; }
+article.md details > summary::before {
+  content: '▸';
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), color 120ms ease;
+}
+article.md details[open] > summary::before {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+article.md details > summary:hover,
+article.md details[open] > summary {
+  color: var(--text);
+}
+article.md details[open] > summary {
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+article.md details > :last-child {
+  margin-bottom: 0;
+}
+article.md kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  line-height: 1.35;
+  color: var(--text);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xs);
+  box-shadow: inset 0 -1px 0 var(--border-strong);
+  vertical-align: baseline;
+}
+
 /* Table */
 table {
   width: 100%;

@@ -46,44 +46,149 @@ md.core.ruler.before('inline', 'alerts', ({ tokens }) => {
   })
 })
 
-// 修复 CommonMark 对中文紧邻括号/标点（如 `**中间表示 (IR)**把前端`）未闭合强调的边界问题。
-// 仅处理 inline 阶段残留的纯 text token，不触碰代码块、行内代码与数学公式 token。
-md.core.ruler.after('inline', 'cjk-strong', ({ tokens, Token }) => {
-  const re = /\*\*([^\s*](?:[^*\n]*?[^\s*])?)\*\*/g
-  for (const token of tokens) {
-    if (token.type !== 'inline' || !token.children) continue
-    const next: typeof token.children = []
-    for (const child of token.children) {
-      if (child.type !== 'text' || !child.content.includes('**')) {
-        next.push(child)
-        continue
+// 修复 CommonMark 对中文紧邻括号/标点（如 `**实参（A）**和**形参（B）**`）错配强调定界符的问题。
+// 在 inline 阶段修正本实例的 `*` 定界符开闭判定，避免后续错误配对（如把中间的 `**和**` 误判为加粗）。
+const CJK_RE = /[\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]/
+const PUNCT_RE = /[\p{P}\p{S}]/u
+const WS_RE = /\s/
+const BaseInlineState = md.inline.State
+md.inline.State = class extends BaseInlineState {
+  scanDelims(start: number, canSplitWord: boolean) {
+    const res = super.scanDelims(start, canSplitWord)
+    if (!canSplitWord || this.src.charCodeAt(start) !== 0x2A) return res
+    let pos = start
+    while (pos < this.posMax && this.src.charCodeAt(pos) === 0x2A) pos++
+    const lastChar = start > 0 ? this.src[start - 1] : ' '
+    const nextChar = pos < this.posMax ? this.src[pos] : ' '
+    const isLastWs = WS_RE.test(lastChar)
+    const isNextWs = WS_RE.test(nextChar)
+    const isLastCjk = CJK_RE.test(lastChar)
+    const isNextCjk = CJK_RE.test(nextChar)
+    const isLastPunct = PUNCT_RE.test(lastChar)
+    const isNextPunct = PUNCT_RE.test(nextChar)
+    if (!res.can_open && !isNextWs && (isLastCjk || (isNextPunct && (isLastCjk || !isLastWs)))) {
+      res.can_open = true
+    }
+    if (!res.can_close && !isLastWs && (isNextCjk || (isLastPunct && (isNextCjk || !isNextWs)))) {
+      res.can_close = true
+    }
+    return res
+  }
+}
+
+// 仅放行安全且无属性风险的常用标签，保持 html: false 以防 XSS 与尖括号误吞。
+const SAFE_DETAILS_OPEN_RE = /^<details(?:\s+open(?:="?(?:open|true)?"?)?)?\s*>/i
+const SAFE_DETAILS_CLOSE_RE = /<\/details\s*>/i
+const SAFE_SUMMARY_RE = /^<summary\s*>([\s\S]*?)<\/summary\s*>/i
+const SAFE_FENCE_RE = /^ {0,3}(`{3,}|~{3,})/
+const SAFE_INLINE_TAG_RE = /^<(?:br\s*\/?|\/?(?:kbd|sub|sup)\s*)>/i
+
+md.block.ruler.before('fence', 'safe-details', (state, startLine, endLine, silent) => {
+  const startPos = state.bMarks[startLine] + state.tShift[startLine]
+  const startMax = state.eMarks[startLine]
+  const firstLine = state.src.slice(startPos, startMax)
+  const openMatch = firstLine.match(SAFE_DETAILS_OPEN_RE)
+  if (!openMatch) return false
+
+  let depth = 1
+  let closeLine = -1
+  let fenceChar = ''
+  let fenceLen = 0
+  for (let line = startLine + 1; line < endLine; line++) {
+    const pos = state.bMarks[line] + state.tShift[line]
+    const text = state.src.slice(pos, state.eMarks[line])
+    const fence = text.match(SAFE_FENCE_RE)
+    if (fence) {
+      if (!fenceChar) {
+        fenceChar = fence[1][0]
+        fenceLen = fence[1].length
+      } else if (fence[1][0] === fenceChar && fence[1].length >= fenceLen && !text.slice(fence[0].length).trim()) {
+        fenceChar = ''
+        fenceLen = 0
       }
-      let last = 0
-      re.lastIndex = 0
-      let match: RegExpExecArray | null
-      while ((match = re.exec(child.content)) !== null) {
-        if (match.index > last) {
-          const before = new Token('text', '', 0)
-          before.content = child.content.slice(last, match.index)
-          next.push(before)
-        }
-        next.push(new Token('strong_open', 'strong', 1))
-        const inner = new Token('text', '', 0)
-        inner.content = match[1]
-        next.push(inner)
-        next.push(new Token('strong_close', 'strong', -1))
-        last = re.lastIndex
-      }
-      if (last === 0) {
-        next.push(child)
-      } else if (last < child.content.length) {
-        const after = new Token('text', '', 0)
-        after.content = child.content.slice(last)
-        next.push(after)
+      continue
+    }
+    if (fenceChar) continue
+    if (SAFE_DETAILS_OPEN_RE.test(text)) {
+      depth++
+    } else if (SAFE_DETAILS_CLOSE_RE.test(text)) {
+      depth--
+      if (depth === 0) {
+        closeLine = line
+        break
       }
     }
-    token.children = next
   }
+  if (closeLine === -1) return false
+  if (silent) return true
+
+  const isOpen = /\bopen\b/i.test(openMatch[0])
+  const detailsOpen = state.push('details_open', 'details', 1)
+  detailsOpen.block = true
+  detailsOpen.map = [startLine, closeLine + 1]
+  if (isOpen) detailsOpen.attrSet('open', '')
+
+  let restFirst = firstLine.slice(openMatch[0].length).trimStart()
+  let bodyLines: string[] = []
+  let summaryText: string | null = null
+
+  const summaryOnFirst = restFirst.match(SAFE_SUMMARY_RE)
+  if (summaryOnFirst) {
+    summaryText = summaryOnFirst[1].trim()
+    restFirst = restFirst.slice(summaryOnFirst[0].length)
+  }
+  if (restFirst.trim()) bodyLines.push(restFirst)
+
+  for (let line = startLine + 1; line < closeLine; line++) {
+    const text = state.src.slice(state.bMarks[line], state.eMarks[line])
+    if (summaryText === null && bodyLines.length === 0) {
+      if (!text.trim()) continue
+      const sumMatch = text.trimStart().match(SAFE_SUMMARY_RE)
+      if (sumMatch) {
+        summaryText = sumMatch[1].trim()
+        const tail = text.trimStart().slice(sumMatch[0].length)
+        if (tail.trim()) bodyLines.push(tail)
+        continue
+      }
+    }
+    bodyLines.push(text)
+  }
+  const closeLineText = state.src.slice(state.bMarks[closeLine], state.eMarks[closeLine])
+  const closeMatchOnLine = closeLineText.match(SAFE_DETAILS_CLOSE_RE)
+  const beforeClose = closeMatchOnLine ? closeLineText.slice(0, closeMatchOnLine.index ?? 0) : ''
+  if (beforeClose.trim()) bodyLines.push(beforeClose)
+
+  if (summaryText !== null) {
+    state.push('summary_open', 'summary', 1)
+    const inline = state.push('inline', '', 0)
+    inline.content = summaryText
+    inline.children = []
+    state.push('summary_close', 'summary', -1)
+  }
+
+  const innerSrc = bodyLines.join('\n')
+  if (innerSrc.trim()) {
+    const innerTokens = state.md.parse(innerSrc, state.env)
+    for (const t of innerTokens) state.tokens.push(t)
+  }
+
+  const detailsClose = state.push('details_close', 'details', -1)
+  detailsClose.block = true
+  state.line = closeLine + 1
+  return true
+})
+
+md.inline.ruler.before('escape', 'safe-inline-html', (state, silent) => {
+  if (state.src.charCodeAt(state.pos) !== 0x3C /* < */) return false
+  const match = state.src.slice(state.pos).match(SAFE_INLINE_TAG_RE)
+  if (!match) return false
+  if (!silent) {
+    const raw = match[0].toLowerCase()
+    const token = state.push('html_inline', '', 0)
+    token.content = raw.startsWith('<br') ? '<br>' : raw.replace(/\s+/g, '')
+  }
+  state.pos += match[0].length
+  return true
 })
 
 md.renderer.rules.blockquote_open = (tokens, index, options, _env, self) => {

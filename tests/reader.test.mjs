@@ -40,7 +40,36 @@ function installMock() {
           return
         case 'get_startup_files': return ['D:/Docs/Start.md']
         case 'list_dir_entries': return []
-        case 'read_markdown_file': return args.path.endsWith('Start.md') ? '# Home' : doc
+        case 'read_markdown_file':
+          if (args.path.endsWith('Start.md')) return '# Home'
+          if (args.path.endsWith('Cjk.md')) return [
+            '当调用函数 `f(实参)` 时，编译器需要决定**实参（Actual Parameter）**和**形参（Formal Parameter）**之间如何建立绑定。',
+            '**中间表示 (IR)**把前端',
+            '**实参（`a`）**和**形参（`b`）**',
+            '中文**（注释）**中文，**词（注释）**，中文',
+            '中文***重要（提示）***说明',
+            '负例：a * b * c 与 2 * 3 = 6 与 ** foo ** 与 `**code**`'
+          ].join('\n\n')
+          if (args.path.endsWith('SafeHtml.md')) return [
+            '<details>',
+            '<summary>点击查看解析</summary>',
+            '',
+            '答案：B',
+            '**解析**：`static` 表示存储位置可在编译期确定。',
+            '</details>',
+            '',
+            '<details open> <summary>默认展开</summary>',
+            '1. 列表项',
+            '   ```c',
+            '   int x = 1;',
+            '   ```',
+            '</details>',
+            '',
+            '快捷键 <kbd>Ctrl</kbd>+<kbd>S</kbd>，水 H<sub>2</sub>O，平方 x<sup>2</sup>，换行A<br>换行B',
+            '',
+            '负例：<script>alert(1)</script> <iframe></iframe> <kbd onclick="x()">no</kbd> 泛型 List<T> 与 <token>'
+          ].join('\n')
+          return doc
         case 'write_markdown_file':
           window.writes.push(args)
           return new Promise(resolve => {
@@ -264,6 +293,78 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
     assert.deepEqual(await web.evaluate(() => window.writes), [first, second])
     assert.equal(await prevented(), false)
     await web.close()
+  })
+  await t.test('CJK emphasis delimiter pairing in rendered DOM', async () => {
+    await page.evaluate(() => window.emitFixture('open-files', ['D:/Docs/Cjk.md']))
+    await page.waitForSelector('.tab.active [title="D:/Docs/Cjk.md"]')
+    await page.waitForSelector('article strong')
+    const result = await page.evaluate(() => {
+      const paras = [...document.querySelectorAll('article > p')]
+      const strongs = p => [...p.querySelectorAll('strong')].map(el => el.textContent)
+      const ems = p => [...p.querySelectorAll('em')].map(el => el.textContent)
+      return {
+        p0: { strongs: strongs(paras[0]), hasRawStars: paras[0].textContent.includes('**') },
+        p1: { strongs: strongs(paras[1]), hasRawStars: paras[1].textContent.includes('**') },
+        p2: { strongs: strongs(paras[2]), hasRawStars: paras[2].textContent.includes('**') },
+        p3: { strongs: strongs(paras[3]), hasRawStars: paras[3].textContent.includes('**') },
+        p4: { strongs: strongs(paras[4]), ems: ems(paras[4]), hasRawStars: paras[4].textContent.includes('*') },
+        p5: { strongCount: paras[5].querySelectorAll('strong').length, text: paras[5].textContent }
+      }
+    })
+    assert.deepEqual(result.p0, {
+      strongs: ['实参（Actual Parameter）', '形参（Formal Parameter）'],
+      hasRawStars: false
+    })
+    assert.deepEqual(result.p1, { strongs: ['中间表示 (IR)'], hasRawStars: false })
+    assert.deepEqual(result.p2, { strongs: ['实参（a）', '形参（b）'], hasRawStars: false })
+    assert.deepEqual(result.p3, { strongs: ['（注释）', '词（注释）'], hasRawStars: false })
+    assert.deepEqual(result.p4, { strongs: ['重要（提示）'], ems: ['重要（提示）'], hasRawStars: false })
+    assert.equal(result.p5.strongCount, 0)
+    assert.ok(result.p5.text.includes('a * b * c'))
+    assert.ok(result.p5.text.includes('2 * 3 = 6'))
+    assert.ok(result.p5.text.includes('** foo **'))
+  })
+  await t.test('safe HTML allowlist renders details/summary/kbd/sub/sup/br and escapes unsafe tags', async () => {
+    await page.evaluate(() => window.emitFixture('open-files', ['D:/Docs/SafeHtml.md']))
+    await page.waitForSelector('.tab.active [title="D:/Docs/SafeHtml.md"]')
+    await page.waitForSelector('article details')
+    const res = await page.evaluate(() => {
+      const article = document.querySelector('article')
+      const details = [...article.querySelectorAll('details')]
+      const paras = [...article.querySelectorAll(':scope > p')]
+      return {
+        count: details.length,
+        firstOpen: details[0]?.open,
+        firstSummary: details[0]?.querySelector('summary')?.textContent,
+        firstStrong: details[0]?.querySelector('strong')?.textContent,
+        secondOpen: details[1]?.open,
+        secondHasCode: !!details[1]?.querySelector('pre code'),
+        kbds: [...(paras[0]?.querySelectorAll('kbd') ?? [])].map(el => el.textContent),
+        sub: paras[0]?.querySelector('sub')?.textContent,
+        sup: paras[0]?.querySelector('sup')?.textContent,
+        brCount: paras[0]?.querySelectorAll('br').length ?? 0,
+        hasScript: !!article.querySelector('script'),
+        hasIframe: !!article.querySelector('iframe'),
+        negText: paras[1]?.textContent ?? '',
+        negHasKbd: !!paras[1]?.querySelector('kbd')
+      }
+    })
+    assert.equal(res.count, 2)
+    assert.equal(res.firstOpen, false)
+    assert.equal(res.firstSummary, '点击查看解析')
+    assert.equal(res.firstStrong, '解析')
+    assert.equal(res.secondOpen, true)
+    assert.equal(res.secondHasCode, true)
+    assert.deepEqual(res.kbds, ['Ctrl', 'S'])
+    assert.equal(res.sub, '2')
+    assert.equal(res.sup, '2')
+    assert.equal(res.brCount, 1)
+    assert.equal(res.hasScript, false)
+    assert.equal(res.hasIframe, false)
+    assert.equal(res.negHasKbd, false)
+    assert.ok(res.negText.includes('<script>alert(1)</script>'))
+    assert.ok(res.negText.includes('List<T>'))
+    assert.ok(res.negText.includes('<token>'))
   })
   assert.deepEqual(errors, [])
 })
