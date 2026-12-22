@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { invoke, isTauri } from '@tauri-apps/api/core'
-  import { listen } from '@tauri-apps/api/event'
+  import { getCurrentWindow, type CloseRequestedEvent } from '@tauri-apps/api/window'
+  import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import { open } from '@tauri-apps/plugin-dialog'
   import { basename, dirname, isMarkdown, pathKey } from './lib/links'
   import type { Tab, Theme, Action, ViewMode } from './types'
@@ -67,14 +68,14 @@
     })
   }
   let root = $state(savedSession.root)
-  let search = $state(0)
+  let search = $state<{ initialQuery: string; focusId: number }>()
   let quickOpen = $state(false)
   let globalSearch = $state(false)
   let lightbox = $state<{ src: string; alt: string } | null>(null)
   let tabs = $state<Tab[]>(savedSession.tabs)
   let current = $state(savedSession.current)
   let dirtyPaths = $state<string[]>([])
-  let selfSavedAt = 0
+  let lastSave: { key: string; time: number } | undefined
   let activeTab = $derived(tabs.find(tab => tab.path === current))
   let view = $state<MarkdownView>()
   let source = $state<string>()
@@ -82,18 +83,26 @@
   let message = $state('')
   let timer: ReturnType<typeof setTimeout>
   let revision = 0
-  // Bounded in-memory cache (12 docs) so tab switching is instant; invalidated on file-changed.
+  // 未保存的编辑只能从内存恢复，淘汰缓存时必须保留。
   const MAX_CACHE = 12
   const cache = new Map<string, string>()
+  const saveQueues = new Map<string, Promise<void>>()
+
+  function trimCache() {
+    if (cache.size <= MAX_CACHE) return
+    const active = pathKey(current)
+    for (const key of cache.keys()) {
+      if (key === active || dirtyPaths.includes(key) || saveQueues.has(key)) continue
+      cache.delete(key)
+      if (cache.size <= MAX_CACHE) break
+    }
+  }
 
   function putCache(path: string, text: string) {
     const key = pathKey(path)
     cache.delete(key)
     cache.set(key, text)
-    if (cache.size > MAX_CACHE) {
-      const oldest = cache.keys().next().value
-      if (oldest !== undefined) cache.delete(oldest)
-    }
+    trimCache()
   }
 
   function report(text: string) {
@@ -105,6 +114,7 @@
   $effect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark')
     localStorage.setItem('theme', theme)
+    if (isTauri()) void getCurrentWindow().setTheme(theme).catch(() => {})
   })
   $effect(() => {
     document.documentElement.style.setProperty('--doc-font-size', fontSize + 'px')
@@ -133,7 +143,7 @@
     error = ''
     try {
       const text = await invoke<string>('read_markdown_file', { path })
-      if (request !== revision || current !== path) return
+      if (request !== revision || current !== path || dirtyPaths.includes(key)) return
       putCache(path, text)
       source = text
       recent = [path, ...recent.filter(item => pathKey(item) !== key)].slice(0, 10)
@@ -151,6 +161,7 @@
   function select(tab: Tab, fragment = '') {
     const key = pathKey(tab.path)
     if (current !== tab.path) {
+      search = undefined
       source = cache.get(key)
       current = tab.path
     }
@@ -172,11 +183,22 @@
     if (last) select(last, fragment)
   }
 
-  function close(tab: Tab) {
-    if (dirtyPaths.includes(tab.path)) {
-      if (!confirm(`${tab.name} 有未保存的修改，确定关闭吗？`)) return
-      dirtyPaths = dirtyPaths.filter(p => p !== tab.path)
-      cache.delete(pathKey(tab.path))
+  // Tauri 对话框插件将 window.confirm 替换为异步函数，浏览器则直接返回布尔值。
+  async function confirmDiscard(message: string) {
+    try {
+      return await window.confirm(message)
+    } catch (reason) {
+      report(String(reason))
+      return false
+    }
+  }
+
+  async function close(tab: Tab) {
+    const key = pathKey(tab.path)
+    if (dirtyPaths.includes(key)) {
+      if (!await confirmDiscard(`${tab.name} 有未保存的修改，确定关闭吗？`)) return
+      dirtyPaths = dirtyPaths.filter(p => p !== key)
+      cache.delete(key)
     }
     const index = tabs.indexOf(tab)
     if (index < 0) return
@@ -187,7 +209,7 @@
       revision++
       current = ''
       source = undefined
-      search = 0
+      search = undefined
     }
   }
 
@@ -204,17 +226,53 @@
   })
 
   onMount(() => {
-    if (!isTauri()) return
+    if (!isTauri()) {
+      const beforeUnload = (event: BeforeUnloadEvent) => {
+        if (dirtyPaths.length) event.preventDefault()
+      }
+      window.addEventListener('beforeunload', beforeUnload)
+      return () => window.removeEventListener('beforeunload', beforeUnload)
+    }
+
+    const win = getCurrentWindow()
+    let disposed = false
+    let closing = false
+    let offClose: Promise<UnlistenFn> | undefined = win.onCloseRequested(handleClose)
+    async function handleClose(event: CloseRequestedEvent) {
+      // Tauri 默认放行会调用 destroy，当前窗口只授权了 close。
+      event.preventDefault()
+      if (closing || disposed) return
+      closing = true
+      if (dirtyPaths.length && !await confirmDiscard('有未保存的修改，确定关闭窗口并放弃修改吗？')) {
+        closing = false
+        return
+      }
+      if (disposed || !offClose) return
+      try {
+        const pending = offClose
+        offClose = undefined
+        const remove = await pending
+        await remove()
+        await win.close()
+      } catch (reason) {
+        closing = false
+        if (!disposed) offClose = win.onCloseRequested(handleClose)
+        report(String(reason))
+      }
+    }
+
     const events = [
       listen<string[]>('open-files', event => openFiles(event.payload)),
       listen<string>('file-changed', event => {
-        if (Date.now() - selfSavedAt < 800 && event.payload === current) return
-        if (dirtyPaths.includes(event.payload)) {
+        const key = pathKey(event.payload)
+        const isCurrent = key === pathKey(current)
+        if (saveQueues.has(key) || (lastSave?.key === key && Date.now() - lastSave.time < 800)) return
+        if (dirtyPaths.includes(key)) {
           report('文件已在外部修改，请先保存或刷新')
           return
         }
-        cache.delete(pathKey(event.payload))
-        if (event.payload === current) void read(current, '', true)
+        cache.delete(key)
+        if (isCurrent) void read(current, '', true)
       })
     ]
     void invoke<string[]>('get_startup_files').then(paths => {
@@ -223,6 +281,8 @@
     }).catch(reason => report(String(reason)))
     return () => {
       clearTimeout(timer)
+      disposed = true
+      void offClose?.then(remove => remove())
       for (const off of events) void off.then(remove => remove())
     }
   })
@@ -231,21 +291,35 @@
     if (!activeTab || source === next) return
     source = next
     putCache(activeTab.path, next)
-    if (!dirtyPaths.includes(activeTab.path)) {
-      dirtyPaths = [...dirtyPaths, activeTab.path]
+    const key = pathKey(activeTab.path)
+    if (!dirtyPaths.includes(key)) {
+      dirtyPaths = [...dirtyPaths, key]
     }
   }
 
   async function saveCurrent() {
     if (!activeTab || source === undefined) return
-    try {
-      selfSavedAt = Date.now()
-      await invoke('write_markdown_file', { path: activeTab.path, content: source })
-      putCache(activeTab.path, source)
-      dirtyPaths = dirtyPaths.filter(p => p !== activeTab.path)
-      report('已保存 ' + activeTab.name)
-    } catch (reason) {
-      report('保存失败：' + String(reason))
+    const { path, name } = activeTab
+    const key = pathKey(path)
+    const content = source
+    // 入队时固定快照。只有队尾能确认保存，避免 A → B → A 时过早清除脏标记。
+    const previous = saveQueues.get(key) ?? Promise.resolve()
+    const pending = previous.then(async () => {
+      try {
+        await invoke('write_markdown_file', { path, content })
+        lastSave = { key, time: Date.now() }
+        if (saveQueues.get(key) !== pending || cache.get(key) !== content) return
+        dirtyPaths = dirtyPaths.filter(p => p !== key)
+        report('已保存 ' + name)
+      } catch (reason) {
+        report('保存失败：' + String(reason))
+      }
+    })
+    saveQueues.set(key, pending)
+    await pending
+    if (saveQueues.get(key) === pending) {
+      saveQueues.delete(key)
+      trimCache()
     }
   }
 
@@ -270,7 +344,10 @@
         case 'sidebar': sidebar = !sidebar; triggerReflow(); break
         case 'outline': outline = !outline; triggerReflow(); break
         case 'theme': theme = theme === 'dark' ? 'light' : 'dark'; break
-        case 'search': if (activeTab) search++; break
+        case 'search':
+          if (search) search.focusId++
+          else if (activeTab) search = { initialQuery: '', focusId: 1 }
+          break
         case 'about': report('VekMD · 轻量 Markdown 阅读器'); break
       }
     } catch (reason) {
@@ -292,8 +369,9 @@
   }
 
   function shortcut(event: KeyboardEvent) {
+    if (event.defaultPrevented) return
     if (event.key === 'Escape') {
-      search = 0
+      search = undefined
       quickOpen = false
       globalSearch = false
       lightbox = null
@@ -365,8 +443,8 @@
       onOpenFile={p => openFiles([p])}
       onCopyPath={p => { void navigator.clipboard.writeText(p).then(() => report('已复制文件路径')) }} />
     {#if activeTab && source !== undefined}
-      <MarkdownView bind:this={view} tab={activeTab} {source} {theme} {outline} {search} {report}
-        closeSearch={() => search = 0} open={(path, fragment) => openFiles([path], fragment)}
+      <MarkdownView bind:this={view} tab={activeTab} {source} {theme} {outline} {search} {report} {changeMode}
+        closeSearch={() => search = undefined} open={(path, fragment) => openFiles([path], fragment)}
         onImage={(src, alt) => lightbox = { src, alt }}
         onEdit={handleEdit}
         onSave={() => void saveCurrent()}
@@ -410,7 +488,10 @@
       open={p => openFiles([p])} close={() => quickOpen = false} />
   {/if}
   {#if globalSearch}
-    <GlobalSearch {root} open={p => openFiles([p])} close={() => globalSearch = false} />
+    <GlobalSearch {root} open={(path, initialQuery) => {
+      openFiles([path])
+      search = { initialQuery, focusId: 1 }
+    }} close={() => globalSearch = false} />
   {/if}
   {#if lightbox}
     <Lightbox src={lightbox.src} alt={lightbox.alt} close={() => lightbox = null} />

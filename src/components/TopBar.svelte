@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { isTauri } from '@tauri-apps/api/core'
   import { getCurrentWindow } from '@tauri-apps/api/window'
+  import { pathKey } from '../lib/links'
   import type { Action, Tab } from '../types'
 
   let { tabs, active, dirtyPaths = [], sidebar, dispatch, select, close }: {
@@ -81,7 +82,7 @@
         <button class="tab-name" title={tab.path} onclick={() => select(tab)}
           onauxclick={event => { if (event.button === 1) { event.preventDefault(); close(tab) } }}>
           <span class="tab-glyph">MD</span> {tab.name}
-          {#if dirtyPaths.includes(tab.path)}<span class="dirty-dot" title="未保存">●</span>{/if}
+          {#if dirtyPaths.includes(pathKey(tab.path))}<span class="dirty-dot" title="未保存">●</span>{/if}
         </button>
         <button class="tab-x" title={'关闭 ' + tab.name} onclick={() => close(tab)}>✕</button>
       </div>

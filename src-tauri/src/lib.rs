@@ -159,12 +159,7 @@ fn list_dir_entries(dir: String) -> Result<Vec<DirEntryItem>, String> {
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.')
-            || matches!(
-                name.to_ascii_lowercase().as_str(),
-                "node_modules" | "target" | "dist" | "build" | "__pycache__" | "vendor"
-            )
-        {
+        if is_skipped_dir(&name) {
             continue;
         }
         let path = entry.path();

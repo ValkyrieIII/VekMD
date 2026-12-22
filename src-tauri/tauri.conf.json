@@ -18,7 +18,8 @@
       "minWidth": 600,
       "minHeight": 360,
       "decorations": false,
-      "shadow": true
+      "shadow": true,
+      "theme": "Dark"
     }],
     "security": {
       "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' asset: http://asset.localhost https: data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-src 'none'",

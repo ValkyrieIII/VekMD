@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   /* Antigravity Light */
   --bg-shell: #f4f5f7;
   --bg-sidebar: #f0f1f4;
@@ -1247,7 +1248,7 @@ article.md .diagram svg {
   text-align: left;
   transition: background-color 90ms ease;
 }
-.gs-item:hover { background: var(--bg-active); }
+.gs-item.active, .gs-item:hover { background: var(--bg-active); }
 .gs-head {
   display: flex;
   align-items: center;

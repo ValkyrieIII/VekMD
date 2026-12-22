@@ -4,17 +4,18 @@
   import { openUrl } from '@tauri-apps/plugin-opener'
   import { renderMarkdown, renderDiagrams } from '../lib/renderer'
   import { dirname, isMarkdown, isLocal, splitLink, slugify } from '../lib/links'
-  import type { Tab, Theme, OutlineItem } from '../types'
+  import type { Tab, Theme, OutlineItem, ViewMode } from '../types'
   import Outline from './Outline.svelte'
   import SearchBar from './SearchBar.svelte'
   import Editor from './Editor.svelte'
 
-  let { tab, source, theme, outline, search, closeSearch, open, report, remember, onImage, onEdit, onSave }: {
+  let { tab, source, theme, outline, search, changeMode, closeSearch, open, report, remember, onImage, onEdit, onSave }: {
     tab: Tab
     source: string
     theme: Theme
     outline: boolean
-    search: number
+    search: { initialQuery: string; focusId: number } | undefined
+    changeMode: (mode: ViewMode) => void
     closeSearch: () => void
     open: (path: string, fragment?: string) => void
     report: (message: string) => void
@@ -25,6 +26,7 @@
   } = $props()
 
   let reader = $state<HTMLDivElement>()
+  let editor = $state<Editor>()
   const htmlCache = new Map<string, { source: string; html: string }>()
   function getRendered(src: string): string {
     const key = tab.path
@@ -43,6 +45,42 @@
   let content = $derived(preview ? getRendered(source) : source)
   let headings = $state.raw<OutlineItem[]>([])
   let selected = $state('')
+  let headingNodes: HTMLElement[] = []
+  let frame: number | undefined
+  let jumpTimer: ReturnType<typeof setTimeout> | undefined
+
+  function finishJump() {
+    if (jumpTimer === undefined) return
+    clearTimeout(jumpTimer)
+    jumpTimer = undefined
+    scheduleOutline()
+  }
+
+  // 每次滚动都续期，兼容没有 scrollend 或跳转位置未变化的情况。
+  function deferSync() {
+    clearTimeout(jumpTimer)
+    jumpTimer = setTimeout(finishJump, 180)
+  }
+
+  function scheduleOutline() {
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      const root = reader
+      if (!root || jumpTimer !== undefined) return
+      const bottom = root.scrollTop + root.clientHeight >= root.scrollHeight - 8
+      const top = root.getBoundingClientRect().top + 32
+      let active = ''
+      for (const heading of headingNodes) {
+        const rect = heading.getBoundingClientRect()
+        if (!rect.height || heading.classList.contains('heading-folded-content')) continue
+        if (!bottom && rect.top > top && active) break
+        active = heading.id
+      }
+      selected = active
+    })
+  }
+
   const resolve = (baseDir: string, target: string) =>
     invoke<string>('resolve_local_path', { baseDir, target })
 
@@ -65,14 +103,34 @@
     const path = tab.path
     const mode = tab.mode
     if (!root) return
-    const items = content && mode === 'preview'
-      ? Array.from(root.querySelectorAll('h1,h2,h3,h4'), h => ({
-          id: h.id, title: h.textContent ?? '', level: Number(h.tagName[1])
-        })) : []
-    headings = items
-    selected = items[0]?.id ?? ''
+    // 仅在预览内容变化时收集节点，滚动时复用。
+    headingNodes = content && mode === 'preview'
+      ? Array.from(root.querySelectorAll<HTMLElement>('article :is(h1,h2,h3,h4)[id]')) : []
+    headings = headingNodes.map(h => ({
+      id: h.id, title: h.textContent ?? '', level: Number(h.tagName[1])
+    }))
+    const events = new AbortController()
+    const options = { signal: events.signal, passive: true }
+    root.addEventListener('wheel', finishJump, options)
+    root.addEventListener('pointerdown', finishJump, options)
+    root.addEventListener('scrollend', finishJump, options)
+    root.addEventListener('scroll', () => {
+      remember(root.scrollTop)
+      if (jumpTimer !== undefined) deferSync()
+      else scheduleOutline()
+    }, options)
+    selected = headingNodes[0]?.id ?? ''
     root.querySelectorAll<HTMLImageElement>('img[data-source]').forEach(img => loadImage(img, dirname(path)))
     root.scrollTop = untrack(() => tab.scroll[mode])
+    scheduleOutline()
+    return () => {
+      events.abort()
+      clearTimeout(jumpTimer)
+      jumpTimer = undefined
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = undefined
+      headingNodes = []
+    }
   })
 
   $effect(() => {
@@ -88,6 +146,7 @@
     const targets = Array.from(reader.querySelectorAll<HTMLElement>('article :is(h1,h2,h3,h4,h5,h6)[id]'))
     const target = targets.find(h => h.id === fragment) ?? targets.find(h => h.id === id)
     if (!target) return report('未找到标题 #' + fragment)
+    deferSync()
     selected = target.id
     target.scrollIntoView({ behavior: 'smooth', block: 'start' })
     target.classList.remove('anchor-flash')
@@ -154,6 +213,8 @@
         onImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialized), 'Mermaid 图表')
       } else if (heading) {
         toggleHeadingFold(heading)
+        finishJump()
+        scheduleOutline()
       }
     } catch (error) {
       report(String(error))
@@ -168,18 +229,22 @@
 </script>
 
 {#if search}
-  <SearchBar {reader} {content} focusId={search} close={closeSearch} />
+  {#key search}
+    <SearchBar {reader} {content} {source} mode={tab.mode} {editor} showSource={() => changeMode('raw')}
+      initialQuery={search.initialQuery} focusId={search.focusId} close={closeSearch} />
+  {/key}
 {/if}
 <div class="reader-split">
   {#if preview}
-    <div class="reader-scroll" bind:this={reader} onscroll={event => remember(event.currentTarget.scrollTop)}>
+    <div class="reader-scroll" bind:this={reader}>
       {#key tab.path}
         <article class="md doc-enter">{@html content}</article>
       {/key}
     </div>
   {:else}
     <div class="editor-wrap doc-enter">
-      <Editor value={source} onChange={next => onEdit?.(next)} onSave={() => onSave?.()} />
+      <Editor bind:this={editor} value={source} autoFocus={!search}
+        onChange={next => onEdit?.(next)} onSave={() => onSave?.()} />
     </div>
   {/if}
   <Outline items={headings} active={selected} visible={outline && preview} {jump} />

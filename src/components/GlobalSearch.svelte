@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'
 
   type SearchHit = {
@@ -11,11 +11,13 @@
 
   let { root, open, close }: {
     root: string
-    open: (path: string) => void
+    open: (path: string, query: string) => void
     close: () => void
   } = $props()
 
   let input: HTMLInputElement
+  let list: HTMLDivElement
+  let index = $state(0)
   let query = $state('')
   let hits = $state.raw<SearchHit[]>([])
   let loading = $state(false)
@@ -29,13 +31,14 @@
 
   function schedule() {
     clearTimeout(timer)
-    const q = query.trim()
+    const current = ++seq
+    const q = input.value.trim()
+    hits = []
+    index = 0
     if (!q || !root) {
-      hits = []
       loading = false
       return
     }
-    const current = ++seq
     loading = true
     timer = setTimeout(() => {
       void invoke<SearchHit[]>('search_dir_markdown', { dir: root, query: q })
@@ -52,8 +55,26 @@
   }
 
   function pick(hit: SearchHit) {
-    open(hit.path)
+    open(hit.path, query.trim())
     close()
+  }
+
+  async function handleKey(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close()
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      if (hits[index]) pick(hits[index])
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (!hits.length) return
+      const delta = event.key === 'ArrowDown' ? 1 : -1
+      index = (index + delta + hits.length) % hits.length
+      await tick()
+      list?.querySelector('.active')?.scrollIntoView({ block: 'nearest' })
+    }
   }
 </script>
 
@@ -68,9 +89,9 @@
       placeholder={root ? '在当前工作区搜索 Markdown 内容… (Esc 关闭)' : '请先打开一个文件夹…'}
       disabled={!root}
       oninput={schedule}
-      onkeydown={event => { if (event.key === 'Escape') close() }}
+      onkeydown={handleKey}
     />
-    <div class="qo-list gs-list">
+    <div class="qo-list gs-list" bind:this={list}>
       {#if !root}
         <div class="qo-empty">请先在左侧打开文件夹</div>
       {:else if loading}
@@ -80,8 +101,10 @@
       {:else if !query.trim()}
         <div class="qo-empty">输入关键词按需检索当前目录（不常驻索引）</div>
       {:else}
-        {#each hits as hit (hit.path + ':' + hit.line)}
-          <button class="gs-item" title={hit.path} onclick={() => pick(hit)}>
+        {#each hits as hit, i (hit.path + ':' + hit.line)}
+          <!-- 列表重建或键盘滚动也会触发 mouseenter，仅在鼠标移动时改变选中项。 -->
+          <button class={['gs-item', { active: i === index }]} title={hit.path}
+            onmousemove={() => index = i} onclick={() => pick(hit)}>
             <div class="gs-head">
               <span class="qo-name">{hit.name}</span>
               <span class="qo-meta">:{hit.line}</span>

@@ -25,6 +25,8 @@ fn lists_one_level_and_reads_bom_and_relative_arguments() {
         "img.png",
         ".secret.md",
         "A/nested.md",
+        "BUILD/ignored.md",
+        "vendor/ignored.md",
     ] {
         fs::write(dir.join(name), "\u{feff}中文").unwrap();
     }
@@ -34,6 +36,10 @@ fn lists_one_level_and_reads_bom_and_relative_arguments() {
         ["A", "z", "a.mkd", "B.MARKDOWN", "c.mdown", "z.md"]
     );
     assert!(items[0].is_dir && !items[2].is_dir);
+    let hits = search_dir_markdown(dir.to_str().unwrap().into(), "中文".into()).unwrap();
+    assert_eq!(hits.len(), 5);
+    assert!(hits.iter().any(|hit| hit.name == "nested.md"));
+    assert!(!hits.iter().any(|hit| hit.name == "ignored.md"));
     let args = ["ignored.md", "A/../B.MARKDOWN", "img.png", "missing.md"];
     let paths = startup_files(args.into_iter().map(str::to_owned), &dir);
     assert_eq!(paths, [normalized(&dir.join("B.MARKDOWN")).unwrap()]);

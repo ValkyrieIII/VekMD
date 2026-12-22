@@ -2,23 +2,29 @@
   import { onMount } from 'svelte'
   import type { EditorView } from '@codemirror/view'
 
-  let { value, onChange, onSave }: {
+  let { value, autoFocus, onChange, onSave }: {
     value: string
+    autoFocus: boolean
     onChange: (next: string) => void
     onSave: () => void
   } = $props()
 
   let host: HTMLDivElement
-  let view: EditorView | undefined
+  let view = $state.raw<EditorView>()
   let loading = $state(true)
   let updatingFromProp = false
+
+  export function selectRange(from: number, to: number) {
+    if (!view || from < 0 || to > view.state.doc.length) return
+    view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true })
+  }
 
   onMount(() => {
     let destroyed = false
     void (async () => {
       const [
         { EditorState },
-        { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter },
+        { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, highlightActiveLineGutter },
         { defaultKeymap, history, historyKeymap, indentWithTab },
         { bracketMatching, HighlightStyle, syntaxHighlighting, indentOnInput },
         { closeBrackets, closeBracketsKeymap },
@@ -96,6 +102,8 @@
         doc: value,
         extensions: [
           lineNumbers(),
+          // 搜索框持有焦点时仍显示选区。
+          drawSelection(),
           highlightActiveLine(),
           highlightActiveLineGutter(),
           history(),
@@ -107,7 +115,7 @@
           EditorView.lineWrapping,
           theme,
           keymap.of([
-            { key: 'Mod-s', run: () => { onSave(); return true } },
+            { key: 'Mod-s', preventDefault: true, run: () => { onSave(); return true } },
             indentWithTab,
             ...closeBracketsKeymap,
             ...defaultKeymap,
@@ -123,7 +131,7 @@
 
       view = new EditorView({ state, parent: host })
       loading = false
-      view.focus()
+      if (autoFocus) view.focus()
     })()
 
     return () => {
@@ -134,7 +142,7 @@
   })
 
   $effect(() => {
-    const next = value
+    const next = value.replace(/\r\n?/g, '\n')
     if (!view) return
     const current = view.state.doc.toString()
     if (next !== current) {
