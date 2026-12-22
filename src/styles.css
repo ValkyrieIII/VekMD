@@ -823,6 +823,16 @@ button:disabled { opacity: .45; cursor: default; }
 article.md, pre.raw-view { overflow-wrap: anywhere; text-align: left; }
 article.md h4 { margin-top: 1em; }
 article.md img, .diagram svg { max-width: 100%; }
+article.md img[data-source$=".svg" i],
+article.md img[src$=".svg" i],
+article.md .diagram svg {
+  display: block;
+  max-width: min(100%, 640px);
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+  margin: 12px auto;
+}
 article.md blockquote:not(.alert) {
   border-left: 3px solid var(--border-strong);
   padding-left: 14px;
@@ -833,6 +843,58 @@ article.md .task-list-item { list-style: none; }
 .task-list-item-checkbox { margin-left: -1.35em; accent-color: var(--accent); }
 .diagram, .katex-display { overflow: auto; padding-block: 6px; }
 .diagram { text-align: center; font-family: var(--font-mono); }
+.diagram svg .node rect,
+.diagram svg .node polygon {
+  rx: 8px;
+  ry: 8px;
+  stroke-width: 1.35px;
+}
+.diagram svg .cluster rect {
+  rx: 10px;
+  ry: 10px;
+  stroke-width: 1.2px;
+}
+.diagram svg .clusters > .cluster:nth-child(3n + 2) rect,
+.diagram svg .cluster:nth-of-type(3n + 2) > rect {
+  fill: rgba(16, 185, 129, 0.06) !important;
+  stroke: rgba(16, 185, 129, 0.36) !important;
+}
+.diagram svg .clusters > .cluster:nth-child(3n + 3) rect,
+.diagram svg .cluster:nth-of-type(3n + 3) > rect {
+  fill: rgba(168, 85, 247, 0.06) !important;
+  stroke: rgba(168, 85, 247, 0.36) !important;
+}
+.diagram svg .clusters > .cluster:nth-child(3n + 2) .cluster-label text,
+.diagram svg .clusters > .cluster:nth-child(3n + 2) .cluster-label tspan {
+  fill: #34d399 !important;
+}
+.diagram svg .clusters > .cluster:nth-child(3n + 3) .cluster-label text,
+.diagram svg .clusters > .cluster:nth-child(3n + 3) .cluster-label tspan {
+  fill: #c084fc !important;
+}
+.diagram svg .cluster-label text,
+.diagram svg .cluster-label tspan {
+  font-weight: 600;
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--bg-editor);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.diagram svg .edgePath .path {
+  stroke-width: 1.55px;
+}
+.diagram svg .edgeLabel rect {
+  rx: 8px;
+  ry: 8px;
+  opacity: 0.96;
+  stroke: var(--border-strong);
+  stroke-width: 0.8px;
+}
+.diagram svg .nodeLabel,
+.diagram svg .node text {
+  font-weight: 500;
+}
 .toast { max-width: 80vw; overflow-wrap: anywhere; }
 .sidebar-empty {
   padding: 20px 12px;

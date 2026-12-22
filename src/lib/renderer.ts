@@ -113,15 +113,84 @@ export function renderMarkdown(source: string): string {
 }
 
 let diagramId = 0
+let elkRegistered = false
+
+const DIAGRAM_FONT = '"Segoe UI Variable Text", "Noto Sans SC", "Microsoft YaHei UI", sans-serif'
+
+function diagramThemeVariables(theme: Theme) {
+  if (theme === 'dark') {
+    return {
+      darkMode: true,
+      background: 'transparent',
+      fontFamily: DIAGRAM_FONT,
+      fontSize: '13px',
+      primaryColor: '#2a313c',
+      primaryTextColor: '#e2e8f0',
+      primaryBorderColor: 'rgba(96, 165, 250, 0.55)',
+      secondaryColor: '#252b34',
+      secondaryTextColor: '#cbd5e1',
+      secondaryBorderColor: 'rgba(148, 163, 184, 0.35)',
+      tertiaryColor: '#232830',
+      tertiaryTextColor: '#cbd5e1',
+      tertiaryBorderColor: 'rgba(148, 163, 184, 0.28)',
+      lineColor: '#60a5fa',
+      edgeLabelBackground: '#222529',
+      clusterBkg: 'rgba(96, 165, 250, 0.055)',
+      clusterBorder: 'rgba(96, 165, 250, 0.30)',
+      titleColor: '#93c5fd',
+      nodeBorder: 'rgba(96, 165, 250, 0.55)'
+    }
+  }
+  return {
+    darkMode: false,
+    background: 'transparent',
+    fontFamily: DIAGRAM_FONT,
+    fontSize: '13px',
+    primaryColor: '#ffffff',
+    primaryTextColor: '#1e2024',
+    primaryBorderColor: 'rgba(59, 130, 246, 0.45)',
+    secondaryColor: '#f8fafc',
+    secondaryTextColor: '#334155',
+    secondaryBorderColor: 'rgba(100, 116, 139, 0.30)',
+    tertiaryColor: '#f1f5f9',
+    tertiaryTextColor: '#1e2024',
+    tertiaryBorderColor: 'rgba(100, 116, 139, 0.25)',
+    lineColor: '#3b82f6',
+    edgeLabelBackground: '#ffffff',
+    clusterBkg: 'rgba(59, 130, 246, 0.045)',
+    clusterBorder: 'rgba(59, 130, 246, 0.28)',
+    titleColor: '#2563eb',
+    nodeBorder: 'rgba(59, 130, 246, 0.45)'
+  }
+}
 
 export async function renderDiagrams(root: HTMLElement, theme: Theme, signal: AbortSignal) {
   const diagrams = root.querySelectorAll<HTMLElement>('.diagram')
   if (!diagrams.length) return
-  const mermaid = (await import('mermaid')).default
+  const [{ default: mermaid }, { default: elkLayouts }] = await Promise.all([
+    import('mermaid'),
+    import('@mermaid-js/layout-elk')
+  ])
   if (signal.aborted) return
+  if (!elkRegistered) {
+    mermaid.registerLayoutLoaders(elkLayouts)
+    elkRegistered = true
+  }
   mermaid.initialize({
-    startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true,
-    theme: theme === 'dark' ? 'dark' : 'default', htmlLabels: false
+    startOnLoad: false,
+    securityLevel: 'strict',
+    suppressErrorRendering: true,
+    layout: 'elk',
+    theme: 'base',
+    themeVariables: diagramThemeVariables(theme),
+    htmlLabels: false,
+    flowchart: {
+      curve: 'linear',
+      padding: 8,
+      nodeSpacing: 22,
+      rankSpacing: 26,
+      subGraphTitleMargin: { top: 6, bottom: 10 }
+    }
   })
   for (const diagram of diagrams) {
     if (signal.aborted) return
