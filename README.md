@@ -1,15 +1,33 @@
 # VekMD
 
-轻量、低资源、响应快的 Windows Markdown 阅读与编辑器，基于 **Tauri v2 + Rust + Svelte 5** 构建。
+[![Release](https://img.shields.io/github/v/release/ValkyrieIII/VekMD?label=release)](https://github.com/ValkyrieIII/VekMD/releases/latest)
+[![CI](https://github.com/ValkyrieIII/VekMD/actions/workflows/ci.yml/badge.svg)](https://github.com/ValkyrieIII/VekMD/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-0078D6?logo=windows&logoColor=white)
+
+面向 Windows 的轻量 Markdown 阅读与编辑器，基于 **Tauri v2 + Rust + Svelte 5**。界面与交互按个人审美习惯设计，偏向克制、紧凑，启动快、占用低。
+
+![VekMD 深色主题预览](docs/screenshot-dark.png)
+
+<details>
+<summary>浅色主题预览</summary>
+
+![VekMD 浅色主题预览](docs/screenshot-light.png)
+
+</details>
+
+## 下载与安装
+
+前往 [Releases](https://github.com/ValkyrieIII/VekMD/releases/latest) 下载 `VekMD_*_x64-setup.exe` 安装（Windows 10/11 x64，依赖系统自带的 WebView2）。
+
+- 安装包未购商业代码签名，如遇 SmartScreen 提示「Windows 已保护你的电脑」，点 **更多信息 → 仍要运行** 即可。
+- 从 `v0.2.0` 起支持应用内自动更新：启动后后台静默检查并预下载，完成后右上角会出现 `Restart to Update →`，也可在菜单里手动点「检查更新」。
 
 ## 特性
 
-- **极简现代界面**：无边框一体化 36px 顶栏（Logo 菜单 + 标签页 + Win11 窗口控制）、冷静蓝灰暗色/浅色主题、`0–5px` 锐利圆角。
-- **专注阅读**：左对齐 `100%` 铺满阅读区、12 篇 LRU 源码与渲染缓存（切标签秒出）、`notify` 防抖热重载、CJK 括号/标点加粗修复。
-- **丰富 Markdown 支持**：GFM 表格/任务列表、5 类 GitHub Alerts、KaTeX 公式、Mermaid 图表（支持点击进矢量灯箱）、图片灯箱、代码块一键复制、章节折叠。
-- **按需懒加载编辑（CodeMirror 6）**：按 `Ctrl+E` 或切到 `Edit` 模式才加载（纯阅读 0 KB 开销），支持行号、语法高亮、括号匹配/自动闭合、`Tab` 缩进与 `Ctrl+S` 直接保存。
-- **高效导航**：VS Code 风格单层懒加载文件树（`↑`/`..` 返回上级、双击进子目录、实时过滤）、面包屑同级下拉列表、`Ctrl+P` 快速打开、`Ctrl+F` 页内搜索、`Ctrl+Shift+F` 跨文件按需搜索、`Ctrl+滚轮` 字号缩放、重启自动恢复会话。
-- **Windows 体验**：单实例模式（双击新 `.md` 复用已有窗口）、`.md`/`.markdown`/`.mdown`/`.mkd` 文件关联、排除旧 `DECORATIONS` 状态的窗口记忆。
+- **阅读与编辑**：支持常见 Markdown 语法、表格、任务列表、Alerts、KaTeX 公式、Mermaid 图表、代码块复制、章节折叠和图片/图表灯箱；切到 `Edit` 模式时才加载 CodeMirror 6 编辑器。
+- **文件浏览**：左侧文件夹树懒加载、面包屑同级切换、快速打开（`Ctrl+P`）、页内搜索和跨文件搜索，重启恢复上次标签页。
+- **界面习惯**：无边框一体化顶栏、暗色/浅色主题、字号缩放、单实例复用窗口，默认关联 `.md` 等常见后缀。
+- **低打扰**：本地文件变更自动刷新，缓存最近打开的文件，支持应用内自动更新。
 
 ## 常用快捷键
 
@@ -46,5 +64,5 @@ pnpm tauri build --no-bundle
 
 ## CI / CD 与发布
 
-- **CI**（`.github/workflows/ci.yml`）：每次 push 到 `main` 或发起 PR 时自动运行前端类型检查、单元测试、前端构建与 Windows Rust 编译检查。
-- **Release**（`.github/workflows/release.yml`）：推送 `v*` 标签（例如 `git tag v0.1.0 && git push origin v0.1.0`）时，自动在 `windows-latest` 构建 NSIS 安装包并发布到 GitHub Releases。
+- **CI**（`.github/workflows/ci.yml`）：`push` 到 `main` 或发起 PR 时自动跑前端测试、构建与 Windows Rust 测试。
+- **Release**（`.github/workflows/release.yml`）：发版前同步更新 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 版本号，推送 `v*` 标签（如 `git tag v0.2.0 && git push origin v0.2.0`）后，自动构建 NSIS 安装包并结合 `TAURI_SIGNING_PRIVATE_KEY` Secret 生成 `.sig` 和 `latest.json` 发布到 GitHub Releases。
