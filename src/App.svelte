@@ -5,6 +5,7 @@
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import { open } from '@tauri-apps/plugin-dialog'
   import { basename, dirname, isMarkdown, pathKey } from './lib/links'
+  import { checkAndPreDownload, getReadyUpdate, installAndRestart, type UpdateInfo } from './lib/updater'
   import type { Tab, Theme, Action, ViewMode } from './types'
   import TopBar from './components/TopBar.svelte'
   import Sidebar from './components/Sidebar.svelte'
@@ -58,6 +59,8 @@
   let outline = $state(true)
   let reflowing = $state(false)
   let reflowTimer: ReturnType<typeof setTimeout>
+  let updateReady = $state<UpdateInfo | null>(getReadyUpdate())
+  let installingUpdate = $state(false)
 
   function triggerReflow() {
     reflowing = false
@@ -279,8 +282,15 @@
       if (paths.length) openFiles(paths)
       else if (current) void read(current)
     }).catch(reason => report(String(reason)))
+    const updateTimer = setTimeout(() => {
+      if (disposed) return
+      void checkAndPreDownload().then(result => {
+        if (!disposed && result.status === 'ready') updateReady = result.info
+      })
+    }, 3000)
     return () => {
       clearTimeout(timer)
+      clearTimeout(updateTimer)
       disposed = true
       void offClose?.then(remove => remove())
       for (const off of events) void off.then(remove => remove())
@@ -348,6 +358,27 @@
           if (search) search.focusId++
           else if (activeTab) search = { initialQuery: '', focusId: 1 }
           break
+        case 'update': {
+          if (!isTauri()) {
+            report('仅桌面版支持检查更新')
+            break
+          }
+          if (updateReady) {
+            report(`发现新版本 v${updateReady.version}，点击右上角按钮重启更新`)
+            break
+          }
+          report('正在检查更新…')
+          const result = await checkAndPreDownload(version => report(`正在后台下载 v${version}…`))
+          if (result.status === 'ready') {
+            updateReady = result.info
+            report(`VekMD v${result.info.version} 已下载完成，点击右上角按钮重启更新`)
+          } else if (result.status === 'up-to-date') {
+            report('已是最新版本')
+          } else if (result.status === 'error') {
+            report('检查更新失败：' + result.message)
+          }
+          break
+        }
         case 'about': report('VekMD · 轻量 Markdown 阅读器'); break
       }
     } catch (reason) {
@@ -424,6 +455,18 @@
     if (!event.repeat) void dispatch(action)
   }
 
+  async function handleRestartToUpdate() {
+    if (!updateReady || installingUpdate) return
+    if (dirtyPaths.length && !await confirmDiscard('有未保存的修改，重启更新将放弃修改，确定继续吗？')) return
+    installingUpdate = true
+    try {
+      await installAndRestart()
+    } catch (reason) {
+      installingUpdate = false
+      report('更新失败：' + String(reason))
+    }
+  }
+
   function changeMode(mode: ViewMode) {
     if (activeTab) activeTab.mode = mode
   }
@@ -431,7 +474,8 @@
 
 <svelte:window onkeydown={shortcut} onwheel={handleWheel} />
 <div class="shell" class:panel-reflow={reflowing}>
-  <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {dispatch} {select} {close} />
+  <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {updateReady} {installingUpdate}
+    {dispatch} {select} {close} onUpdate={() => void handleRestartToUpdate()} />
   <Sidebar {root} {recent} active={current} visible={sidebar} {dispatch} {report}
     open={path => openFiles([path])}
     onUp={() => { const parent = dirname(root); if (parent && parent !== root) root = parent }}

@@ -20,4 +20,4 @@ export interface OutlineItem {
   level: number
 }
 
-export type Action = 'file' | 'folder' | 'save' | 'sidebar' | 'outline' | 'theme' | 'search' | 'about'
+export type Action = 'file' | 'folder' | 'save' | 'sidebar' | 'outline' | 'theme' | 'search' | 'update' | 'about'

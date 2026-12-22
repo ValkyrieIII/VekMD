@@ -5,14 +5,17 @@
   import { pathKey } from '../lib/links'
   import type { Action, Tab } from '../types'
 
-  let { tabs, active, dirtyPaths = [], sidebar, dispatch, select, close }: {
+  let { tabs, active, dirtyPaths = [], sidebar, updateReady = null, installingUpdate = false, dispatch, select, close, onUpdate }: {
     tabs: Tab[]
     active: string
     dirtyPaths?: string[]
     sidebar: boolean
+    updateReady?: { version: string; body?: string } | null
+    installingUpdate?: boolean
     dispatch: (action: Action) => void
     select: (tab: Tab) => void
     close: (tab: Tab) => void
+    onUpdate?: () => void
   } = $props()
 
   const win = isTauri() ? getCurrentWindow() : null
@@ -64,6 +67,7 @@
         <button onclick={() => run('outline')}>切换本页大纲 <span class="kbd">Ctrl+Shift+O</span></button>
         <button onclick={() => run('theme')}>切换明暗主题 <span class="kbd">Ctrl+T</span></button>
         <div class="menu-sep"></div>
+        <button onclick={() => run('update')}>检查更新</button>
         <button onclick={() => run('about')}>关于 VekMD</button>
       </div>
     </div>
@@ -88,6 +92,16 @@
       </div>
     {/each}
   </div>
+  {#if updateReady}
+    <button
+      class="update-pill"
+      disabled={installingUpdate}
+      title={updateReady.body
+        ? `VekMD v${updateReady.version} 已就绪，点击重启更新\n${updateReady.body}`
+        : `VekMD v${updateReady.version} 已就绪，点击重启更新`}
+      onclick={() => onUpdate?.()}
+    >{installingUpdate ? 'Updating…' : 'Restart to Update →'}</button>
+  {/if}
   <div class="win-controls">
     <button class="win-btn" title="最小化" aria-label="最小化" onclick={() => win?.minimize()}>
       <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.1">

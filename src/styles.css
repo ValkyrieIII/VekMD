@@ -312,15 +312,30 @@ button {
   overflow: hidden;
   opacity: 1;
   transform: translateX(0);
-  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  visibility: visible;
+  transition:
+    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    visibility 0s linear 0s;
 }
 .sidebar > * {
   min-width: var(--sidebar-w);
 }
 .sidebar.hidden {
-  display: none;
+  width: 0;
+  border-right-color: transparent;
   opacity: 0;
   transform: translateX(-8px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    visibility 0s linear 160ms;
 }
 
 .sidebar-head {
@@ -704,7 +719,7 @@ pre.raw-view {
   35% { background: var(--accent-soft); }
 }
 
-/* Outline (right panel, single-reflow fade) */
+/* Outline (right panel) */
 .toc {
   width: var(--toc-w);
   min-width: 0;
@@ -712,7 +727,15 @@ pre.raw-view {
   border-left: 1px solid var(--border);
   background: var(--bg-editor);
   overflow: hidden;
-  animation: vekmd-doc-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  opacity: 1;
+  transform: translateX(0);
+  visibility: visible;
+  transition:
+    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    visibility 0s linear 0s;
 }
 .toc-inner {
   width: var(--toc-w);
@@ -721,7 +744,18 @@ pre.raw-view {
   overflow-y: auto;
 }
 .toc.hidden {
-  display: none;
+  width: 0;
+  border-left-color: transparent;
+  opacity: 0;
+  transform: translateX(8px);
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms ease,
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    visibility 0s linear 160ms;
 }
 .toc-title {
   font-size: 10.5px;
@@ -1002,11 +1036,36 @@ article.md .task-list-item { list-style: none; }
 .crumbs {
   overflow: visible;
 }
-.crumb-wrap {
+.crumbs .crumb-wrap {
   position: relative;
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  overflow: visible;
+}
+.update-pill {
+  height: 22px;
+  padding: 0 11px;
+  margin-right: 6px;
+  border-radius: 999px;
+  background: #4f9cf9;
+  color: #0b192c;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+.update-pill:hover:not(:disabled) {
+  background: #6aadff;
+}
+.update-pill:disabled {
+  opacity: 0.7;
+  cursor: default;
 }
 .crumb-dropdown {
   position: absolute;
@@ -1079,17 +1138,6 @@ html:not(.dark) .crumb-item.current {
 
 .top-left {
   transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Single clean opacity transition when sidebar/outline toggles (zero per-frame text re-wrapping) */
-@keyframes vekmd-reflow-fade {
-  from { opacity: 0.55; }
-  to { opacity: 1; }
-}
-.shell.panel-reflow .reader-scroll,
-.shell.panel-reflow .editor-wrap,
-.shell.panel-reflow .sidebar:not(.hidden) {
-  animation: vekmd-reflow-fade 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

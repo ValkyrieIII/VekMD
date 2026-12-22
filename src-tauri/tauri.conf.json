@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "VekMD",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "com.valkyrieiii.vekmd",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -26,7 +26,14 @@
       "assetProtocol": { "enable": true, "scope": [] }
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE0RjE4MTYyQjREQTNGRUMKUldUc1A5cTBZb0h4Rk1tVkxGNGRNdXdzbFVYWDZmL2k3U3MrT3k1c2o1OHNtY245QVIrNkY4dncK",
+      "endpoints": ["https://github.com/ValkyrieIII/VekMD/releases/latest/download/latest.json"]
+    }
+  },
   "bundle": {
+    "createUpdaterArtifacts": true,
     "active": true,
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
