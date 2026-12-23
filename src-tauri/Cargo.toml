@@ -1,6 +1,6 @@
 [package]
 name = "vekmd"
-version = "0.3.0"
+version = "0.3.1"
 description = "VekMD - A lightweight Windows Markdown reader"
 edition = "2021"
 
