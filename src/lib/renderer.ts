@@ -9,7 +9,7 @@ import DOMPurify from 'dompurify'
 import { slugify } from './links'
 import type { Theme } from '../types'
 
-const md = new MarkdownIt({ html: false, linkify: true })
+const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
   .use(taskLists)
   .use(texmath, {
     engine: katex, delimiters: ['dollars', 'brackets'],
@@ -168,8 +168,12 @@ md.block.ruler.before('fence', 'safe-details', (state, startLine, endLine, silen
 
   const innerSrc = bodyLines.join('\n')
   if (innerSrc.trim()) {
-    const innerTokens = state.md.parse(innerSrc, state.env)
-    for (const t of innerTokens) state.tokens.push(t)
+    const innerTokens = state.md.parse(innerSrc, { ...state.env, skipLineMap: true })
+    for (const t of innerTokens) {
+      // Inner offsets are relative to the fragment, even on the outer core pass.
+      t.map = null
+      state.tokens.push(t)
+    }
   }
 
   const detailsClose = state.push('details_close', 'details', -1)
@@ -197,15 +201,26 @@ md.renderer.rules.blockquote_open = (tokens, index, options, _env, self) => {
     (type ? '<div class="alert-title">' + type.toUpperCase() + '</div>' : '')
 }
 
+md.core.ruler.push('source-line-map', ({ tokens, env }) => {
+  if (env?.skipLineMap) return
+  for (const token of tokens) {
+    if (!token.block || !token.map || token.nesting < 0 || token.type === 'inline') continue
+    // Both endpoints are 1-based and inclusive.
+    token.attrSet('data-line', String(token.map[0] + 1))
+    token.attrSet('data-line-end', String(token.map[1]))
+  }
+})
+
 const escape = md.utils.escapeHtml
-md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index) => {
+md.renderer.rules.fence = md.renderer.rules.code_block = (tokens, index, _options, _env, self) => {
+  const attrs = self.renderAttrs(tokens[index])
   const { info, content } = tokens[index]
   const language = info.trim().split(/\s+/)[0].toLowerCase()
-  if (language === 'mermaid') return '<pre class="diagram">' + escape(content) + '</pre>'
+  if (language === 'mermaid') return '<pre class="diagram"' + attrs + '>' + escape(content) + '</pre>'
   const code = language && hljs.getLanguage(language)
     ? hljs.highlight(content, { language, ignoreIllegals: true }).value
     : escape(content)
-  return '<div class="code-wrap"><div class="code-head"><span>' + escape(info || 'text') +
+  return '<div class="code-wrap"' + attrs + '><div class="code-head"><span>' + escape(info || 'text') +
     '</span><button type="button" class="copy-btn">Copy</button></div><pre><code>' +
     code + '</code></pre></div>'
 }

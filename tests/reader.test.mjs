@@ -67,6 +67,8 @@ function installMock() {
             '',
             '快捷键 <kbd>Ctrl</kbd>+<kbd>S</kbd>，水 H<sub>2</sub>O，平方 x<sup>2</sup>，换行A<br>换行B',
             '',
+            '第一行\n第二行',
+            '',
             '负例：<script>alert(1)</script> <iframe></iframe> <kbd onclick="x()">no</kbd> 泛型 List<T> 与 <token>'
           ].join('\n')
           return doc
@@ -343,10 +345,11 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
         sub: paras[0]?.querySelector('sub')?.textContent,
         sup: paras[0]?.querySelector('sup')?.textContent,
         brCount: paras[0]?.querySelectorAll('br').length ?? 0,
+        softBreakBr: paras[1]?.querySelectorAll('br').length ?? 0,
         hasScript: !!article.querySelector('script'),
         hasIframe: !!article.querySelector('iframe'),
-        negText: paras[1]?.textContent ?? '',
-        negHasKbd: !!paras[1]?.querySelector('kbd')
+        negText: paras[2]?.textContent ?? '',
+        negHasKbd: !!paras[2]?.querySelector('kbd')
       }
     })
     assert.equal(res.count, 2)
@@ -359,6 +362,7 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
     assert.equal(res.sub, '2')
     assert.equal(res.sup, '2')
     assert.equal(res.brCount, 1)
+    assert.equal(res.softBreakBr, 1)
     assert.equal(res.hasScript, false)
     assert.equal(res.hasIframe, false)
     assert.equal(res.negHasKbd, false)
