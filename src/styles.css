@@ -128,6 +128,8 @@ button {
 
 /* Shell layout */
 .shell {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-rows: var(--topbar-h) minmax(0, 1fr);
   grid-template-columns: auto minmax(0, 1fr);
@@ -157,7 +159,7 @@ button {
   padding: 0 8px 0 10px;
   height: 100%;
   border-right: 1px solid var(--border);
-  transition: width 0.14s ease;
+  transition: width 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 .top-left.compact {
   width: auto;
@@ -312,30 +314,15 @@ button {
   overflow: hidden;
   opacity: 1;
   transform: translateX(0);
-  visibility: visible;
-  transition:
-    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 150ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    visibility 0s linear 0s;
+  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .sidebar > * {
   min-width: var(--sidebar-w);
 }
 .sidebar.hidden {
-  width: 0;
-  border-right-color: transparent;
+  display: none;
   opacity: 0;
   transform: translateX(-8px);
-  pointer-events: none;
-  visibility: hidden;
-  transition:
-    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 120ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    visibility 0s linear 160ms;
 }
 
 .sidebar-head {
@@ -524,26 +511,37 @@ button {
 }
 
 .reader-split {
+  position: relative;
   grid-row: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 
+.reader-scroll,
+.editor-wrap {
+  background: var(--bg-editor);
+}
 .reader-scroll {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: 26px 40px 72px 40px;
+  padding: 26px 28px 72px 28px;
 }
 
-/* Left-aligned Antigravity Document Typography */
+/* Centered reading column (90% width, full width on narrow windows) */
 article.md {
   width: 100%;
-  max-width: none;
+  max-width: 90%;
+  margin-inline: auto;
   font-size: var(--doc-font-size, 14px);
   line-height: 1.78;
   color: var(--text);
+}
+@media (max-width: 960px) {
+  article.md {
+    max-width: 100%;
+  }
 }
 
 article.md h1 {
@@ -788,15 +786,7 @@ pre.raw-view {
   border-left: 1px solid var(--border);
   background: var(--bg-editor);
   overflow: hidden;
-  opacity: 1;
-  transform: translateX(0);
-  visibility: visible;
-  transition:
-    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 150ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    visibility 0s linear 0s;
+  animation: vekmd-toc-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .toc-inner {
   width: var(--toc-w);
@@ -805,18 +795,7 @@ pre.raw-view {
   overflow-y: auto;
 }
 .toc.hidden {
-  width: 0;
-  border-left-color: transparent;
-  opacity: 0;
-  transform: translateX(8px);
-  pointer-events: none;
-  visibility: hidden;
-  transition:
-    width 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 120ms ease,
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    visibility 0s linear 160ms;
+  display: none;
 }
 .toc-title {
   font-size: 10.5px;
@@ -1308,6 +1287,28 @@ html:not(.dark) .crumb-item.current {
 
 .top-left {
   transition: width 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Single-reflow breathing animation when toggling left/right panels (zero ghosting, zero flicker) */
+@keyframes vekmd-sidebar-in {
+  from { transform: translateX(-12px); opacity: 0.4; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes vekmd-toc-in {
+  from { transform: translateX(12px); opacity: 0.4; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes vekmd-content-breathe {
+  from { opacity: 0.32; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sidebar:not(.hidden) {
+  animation: vekmd-sidebar-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shell.panel-pulse .reader-scroll,
+.shell.panel-pulse .editor-wrap {
+  animation: vekmd-content-breathe 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

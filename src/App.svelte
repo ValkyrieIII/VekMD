@@ -57,19 +57,31 @@
   let recent = $state(readRecent())
   let sidebar = $state(true)
   let outline = $state(true)
-  let reflowing = $state(false)
-  let reflowTimer: ReturnType<typeof setTimeout>
+  let contentPulse = $state(false)
+  let pulseTimer: ReturnType<typeof setTimeout>
   let updateReady = $state<UpdateInfo | null>(getReadyUpdate())
   let updateProgress = $state<DownloadProgress | null>(null)
   let installingUpdate = $state(false)
 
-  function triggerReflow() {
-    reflowing = false
+  function triggerContentPulse() {
+    contentPulse = false
+    clearTimeout(pulseTimer)
     requestAnimationFrame(() => {
-      reflowing = true
-      clearTimeout(reflowTimer)
-      reflowTimer = setTimeout(() => { reflowing = false }, 180)
+      contentPulse = true
+      pulseTimer = setTimeout(() => { contentPulse = false }, 280)
     })
+  }
+
+  function setSidebar(next: boolean) {
+    if (next === sidebar) return
+    sidebar = next
+    triggerContentPulse()
+  }
+
+  function setOutline(next: boolean) {
+    if (next === outline) return
+    outline = next
+    triggerContentPulse()
   }
   let root = $state(savedSession.root)
   let search = $state<{ initialQuery: string; focusId: number }>()
@@ -349,14 +361,14 @@
         }
         case 'folder': {
           const dir = await open({ directory: true })
-          if (dir) { root = dir; sidebar = true }
+          if (dir) { root = dir; setSidebar(true) }
           break
         }
         case 'save':
           await saveCurrent()
           break
-        case 'sidebar': sidebar = !sidebar; triggerReflow(); break
-        case 'outline': outline = !outline; triggerReflow(); break
+        case 'sidebar': setSidebar(!sidebar); break
+        case 'outline': setOutline(!outline); break
         case 'theme': theme = theme === 'dark' ? 'light' : 'dark'; break
         case 'search':
           if (search) search.focusId++
@@ -482,7 +494,7 @@
 </script>
 
 <svelte:window onkeydown={shortcut} onwheel={handleWheel} />
-<div class="shell" class:panel-reflow={reflowing}>
+<div class="shell" class:panel-pulse={contentPulse}>
   <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {updateReady} {updateProgress} {installingUpdate}
     {dispatch} {select} {close} onUpdate={() => void handleRestartToUpdate()} />
   <Sidebar {root} {recent} active={current} visible={sidebar} {dispatch} {report}
@@ -492,7 +504,7 @@
   <main class="editor-pane">
     <BreadcrumbBar path={current} mode={activeTab?.mode ?? 'preview'} {changeMode}
       outline={outline && activeTab?.mode !== 'raw'} toggle={() => dispatch('outline')}
-      onSelectDir={dir => { root = dir; sidebar = true }}
+      onSelectDir={dir => { root = dir; setSidebar(true) }}
       onOpenFile={p => openFiles([p])}
       onCopyPath={p => { void navigator.clipboard.writeText(p).then(() => report('已复制文件路径')) }} />
     {#if activeTab && source !== undefined}
