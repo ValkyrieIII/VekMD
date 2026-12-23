@@ -59,7 +59,9 @@ function installMock() {
             '</details>',
             '',
             '<details open> <summary>默认展开</summary>',
-            '1. 列表项',
+            '1. **静态作用域输出：`10`**。`f()` 位于全局。',
+            '2. **动态作用域输出：`20`**。调用栈 `main → g → f`。',
+            '3. 代码项',
             '   ```c',
             '   int x = 1;',
             '   ```',
@@ -392,11 +394,16 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
       const paras = [...article.querySelectorAll(':scope > p')]
       return {
         count: details.length,
+        ranges: details.map(el => [el.dataset.line, el.dataset.lineEnd]),
+        innerMapping: !!article.querySelector('details [data-line], details [data-line-end]'),
         firstOpen: details[0]?.open,
         firstSummary: details[0]?.querySelector('summary')?.textContent,
         firstStrong: details[0]?.querySelector('strong')?.textContent,
+        firstStrongCount: details[0]?.querySelectorAll('strong').length ?? 0,
+        firstText: details[0]?.querySelector('p')?.textContent ?? '',
         secondOpen: details[1]?.open,
         secondHasCode: !!details[1]?.querySelector('pre code'),
+        secondItems: [...(details[1]?.querySelectorAll('ol > li') ?? [])].map(li => li.textContent.trim().replace(/\s+/g, ' ')),
         kbds: [...(paras[0]?.querySelectorAll('kbd') ?? [])].map(el => el.textContent),
         sub: paras[0]?.querySelector('sub')?.textContent,
         sup: paras[0]?.querySelector('sup')?.textContent,
@@ -409,11 +416,17 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
       }
     })
     assert.equal(res.count, 2)
+    assert.deepEqual(res.ranges, [['1', '6'], ['8', '15']])
+    assert.equal(res.innerMapping, false)
     assert.equal(res.firstOpen, false)
     assert.equal(res.firstSummary, '点击查看解析')
     assert.equal(res.firstStrong, '解析')
+    assert.equal(res.firstStrongCount, 1)
+    assert.equal(res.firstText.match(/编译期确定/g)?.length ?? 0, 1)
     assert.equal(res.secondOpen, true)
     assert.equal(res.secondHasCode, true)
+    assert.equal(res.secondItems[0], '静态作用域输出：10。f() 位于全局。')
+    assert.equal(res.secondItems[1], '动态作用域输出：20。调用栈 main → g → f。')
     assert.deepEqual(res.kbds, ['Ctrl', 'S'])
     assert.equal(res.sub, '2')
     assert.equal(res.sup, '2')
