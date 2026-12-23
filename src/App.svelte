@@ -5,7 +5,7 @@
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
   import { open } from '@tauri-apps/plugin-dialog'
   import { basename, dirname, isMarkdown, pathKey } from './lib/links'
-  import { checkAndPreDownload, getReadyUpdate, installAndRestart, type UpdateInfo } from './lib/updater'
+  import { checkAndPreDownload, getReadyUpdate, installAndRestart, type DownloadProgress, type UpdateInfo } from './lib/updater'
   import type { Tab, Theme, Action, ViewMode } from './types'
   import TopBar from './components/TopBar.svelte'
   import Sidebar from './components/Sidebar.svelte'
@@ -60,6 +60,7 @@
   let reflowing = $state(false)
   let reflowTimer: ReturnType<typeof setTimeout>
   let updateReady = $state<UpdateInfo | null>(getReadyUpdate())
+  let updateProgress = $state<DownloadProgress | null>(null)
   let installingUpdate = $state(false)
 
   function triggerReflow() {
@@ -284,7 +285,9 @@
     }).catch(reason => report(String(reason)))
     const updateTimer = setTimeout(() => {
       if (disposed) return
-      void checkAndPreDownload().then(result => {
+      void checkAndPreDownload(undefined, progress => {
+        if (!disposed) updateProgress = progress
+      }).then(result => {
         if (!disposed && result.status === 'ready') updateReady = result.info
       })
     }, 3000)
@@ -368,7 +371,10 @@
             break
           }
           report('正在检查更新…')
-          const result = await checkAndPreDownload(version => report(`正在后台下载 v${version}…`))
+          const result = await checkAndPreDownload(
+            version => report(`正在后台下载 v${version}…`),
+            progress => { updateProgress = progress }
+          )
           if (result.status === 'ready') {
             updateReady = result.info
             report(`VekMD v${result.info.version} 已下载完成，点击右上角按钮重启更新`)
@@ -474,7 +480,7 @@
 
 <svelte:window onkeydown={shortcut} onwheel={handleWheel} />
 <div class="shell" class:panel-reflow={reflowing}>
-  <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {updateReady} {installingUpdate}
+  <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {updateReady} {updateProgress} {installingUpdate}
     {dispatch} {select} {close} onUpdate={() => void handleRestartToUpdate()} />
   <Sidebar {root} {recent} active={current} visible={sidebar} {dispatch} {report}
     open={path => openFiles([path])}

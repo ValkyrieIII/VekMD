@@ -3,20 +3,24 @@
   import { isTauri } from '@tauri-apps/api/core'
   import { getCurrentWindow } from '@tauri-apps/api/window'
   import { pathKey } from '../lib/links'
+  import type { DownloadProgress } from '../lib/updater'
   import type { Action, Tab } from '../types'
 
-  let { tabs, active, dirtyPaths = [], sidebar, updateReady = null, installingUpdate = false, dispatch, select, close, onUpdate }: {
+  let { tabs, active, dirtyPaths = [], sidebar, updateReady = null, updateProgress = null, installingUpdate = false, dispatch, select, close, onUpdate }: {
     tabs: Tab[]
     active: string
     dirtyPaths?: string[]
     sidebar: boolean
     updateReady?: { version: string; body?: string } | null
+    updateProgress?: DownloadProgress | null
     installingUpdate?: boolean
     dispatch: (action: Action) => void
     select: (tab: Tab) => void
     close: (tab: Tab) => void
     onUpdate?: () => void
   } = $props()
+
+  const formatMB = (bytes: number) => (bytes / 1048576).toFixed(1)
 
   const win = isTauri() ? getCurrentWindow() : null
   let maximized = $state(false)
@@ -100,7 +104,27 @@
         ? `VekMD v${updateReady.version} 已就绪，点击重启更新\n${updateReady.body}`
         : `VekMD v${updateReady.version} 已就绪，点击重启更新`}
       onclick={() => onUpdate?.()}
-    >{installingUpdate ? 'Updating…' : 'Restart to Update →'}</button>
+    >{installingUpdate ? '正在更新…' : '重启以更新 →'}</button>
+  {:else if updateProgress}
+    <div
+      class="update-progress"
+      role="status"
+      aria-live="polite"
+      title={updateProgress.total
+        ? `正在后台下载 VekMD v${updateProgress.version}（${formatMB(updateProgress.downloaded)} / ${formatMB(updateProgress.total)} MB）`
+        : `正在后台下载 VekMD v${updateProgress.version}…`}
+    >
+      <span class="update-progress-text">
+        {updateProgress.percent !== undefined ? `下载更新 ${updateProgress.percent}%` : '正在下载更新…'}
+      </span>
+      <span class="update-progress-track" aria-hidden="true">
+        <span
+          class="update-progress-fill"
+          class:indeterminate={updateProgress.percent === undefined}
+          style:transform={updateProgress.percent !== undefined ? `scaleX(${updateProgress.percent / 100})` : undefined}
+        ></span>
+      </span>
+    </div>
   {/if}
   <div class="win-controls">
     <button class="win-btn" title="最小化" aria-label="最小化" onclick={() => win?.minimize()}>

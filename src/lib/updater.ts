@@ -7,6 +7,13 @@ export interface UpdateInfo {
   body?: string
 }
 
+export interface DownloadProgress {
+  version: string
+  downloaded: number
+  total?: number
+  percent?: number
+}
+
 export type CheckResult =
   | { status: 'unsupported' }
   | { status: 'up-to-date' }
@@ -27,7 +34,10 @@ export function getReadyUpdate(): UpdateInfo | null {
   return readyUpdate ? toInfo(readyUpdate) : null
 }
 
-export function checkAndPreDownload(onDownloading?: (version: string) => void): Promise<CheckResult> {
+export function checkAndPreDownload(
+  onDownloading?: (version: string) => void,
+  onProgress?: (progress: DownloadProgress | null) => void
+): Promise<CheckResult> {
   if (!isTauri()) return Promise.resolve({ status: 'unsupported' })
   if (readyUpdate) return Promise.resolve({ status: 'ready', info: toInfo(readyUpdate) })
   if (inFlight) return inFlight
@@ -37,12 +47,30 @@ export function checkAndPreDownload(onDownloading?: (version: string) => void): 
     try {
       candidate = await check()
       if (!candidate) return { status: 'up-to-date' }
-      onDownloading?.(candidate.version)
-      await candidate.download()
+      const version = candidate.version
+      let downloaded = 0
+      let total: number | undefined
+      onDownloading?.(version)
+      onProgress?.({ version, downloaded: 0 })
+      await candidate.download(event => {
+        if (event.event === 'Started') {
+          total = event.data.contentLength && event.data.contentLength > 0
+            ? event.data.contentLength
+            : undefined
+          downloaded = 0
+          onProgress?.({ version, downloaded, total, percent: total ? 0 : undefined })
+        } else if (event.event === 'Progress') {
+          downloaded += event.data.chunkLength
+          const percent = total ? Math.min(100, Math.round((downloaded / total) * 100)) : undefined
+          onProgress?.({ version, downloaded, total, percent })
+        }
+      })
       readyUpdate = candidate
       candidate = null
+      onProgress?.(null)
       return { status: 'ready', info: toInfo(readyUpdate) }
     } catch (reason) {
+      onProgress?.(null)
       return { status: 'error', message: reason instanceof Error ? reason.message : String(reason) }
     } finally {
       if (candidate) {
