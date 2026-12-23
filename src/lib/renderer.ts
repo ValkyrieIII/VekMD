@@ -329,12 +329,50 @@ const sanitizeSchema = {
   }
 }
 
+function remarkPromoteDisplayMath() {
+  return (tree: MdNode) => {
+    const walk = (node: MdNode) => {
+      if (!node.children) return
+      for (let i = 0; i < node.children.length; i++) {
+        const child = node.children[i]
+        if (child.type === 'paragraph' && child.children?.length === 1) {
+          const only = child.children[0]
+          if (only.type === 'inlineMath' && typeof only.value === 'string' && only.position?.start.offset !== undefined && only.position?.end.offset !== undefined) {
+            const rawLen = only.position.end.offset - only.position.start.offset
+            // $$...$$ 或经归一化后的 \[...\] 定界符共占 4 个字符（而单美元 $...$ 仅占 2 个字符）
+            if (rawLen >= only.value.length + 4) {
+              node.children[i] = {
+                type: 'math',
+                value: only.value,
+                position: child.position,
+                data: {
+                  hName: 'pre',
+                  hChildren: [{
+                    type: 'element',
+                    tagName: 'code',
+                    properties: { className: ['language-math', 'math-display'] },
+                    children: [{ type: 'text', value: only.value }]
+                  }]
+                } as MdNode['data']
+              }
+              continue
+            }
+          }
+        }
+        walk(child)
+      }
+    }
+    walk(tree)
+  }
+}
+
 const processor = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkCjkFriendly)
   .use(remarkBreaks)
   .use(remarkMath)
+  .use(remarkPromoteDisplayMath as never)
   .use(remarkAlerts as never)
   .use(remarkSafeHtml as never)
   .use(remarkRehype, { allowDangerousHtml: true })
@@ -346,8 +384,69 @@ const processor = unified()
   .use(rehypeCodeBlocks as never)
   .use(rehypeStringify, { allowDangerousHtml: true })
 
+// 兼容 \(...\) 与 \[...\] 公式分隔符，跳过围栏代码块、行内代码与已转义反斜杠，且保持源码行数不变以维持 data-line 精度。
+function normalizeMathDelimiters(source: string): string {
+  const lines = source.split(/\r?\n/)
+  let fenceChar = ''
+  let fenceLen = 0
+  const out = lines.map(line => {
+    const trimmed = line.trimStart()
+    const fence = trimmed.match(/^(`{3,}|~{3,})/)
+    if (fence) {
+      if (!fenceChar) {
+        fenceChar = fence[1][0]
+        fenceLen = fence[1].length
+      } else if (fence[1][0] === fenceChar && fence[1].length >= fenceLen && !trimmed.slice(fence[0].length).trim()) {
+        fenceChar = ''
+        fenceLen = 0
+      }
+      return line
+    }
+    if (fenceChar) return line
+
+    // 跳过行内反引号代码 span，仅转换正文区域的 \(...\) 与 \[...\]
+    let result = ''
+    let i = 0
+    while (i < line.length) {
+      if (line[i] === '`') {
+        let j = i
+        while (j < line.length && line[j] === '`') j++
+        const tickLen = j - i
+        const closeIdx = line.indexOf('`'.repeat(tickLen), j)
+        if (closeIdx !== -1) {
+          result += line.slice(i, closeIdx + tickLen)
+          i = closeIdx + tickLen
+          continue
+        }
+        result += line.slice(i, j)
+        i = j
+        continue
+      }
+      if (line[i] === '\\' && line[i + 1] === '\\') {
+        result += '\\\\'
+        i += 2
+        continue
+      }
+      if (line[i] === '\\' && (line[i + 1] === '(' || line[i + 1] === ')')) {
+        result += '$'
+        i += 2
+        continue
+      }
+      if (line[i] === '\\' && (line[i + 1] === '[' || line[i + 1] === ']')) {
+        result += '$$'
+        i += 2
+        continue
+      }
+      result += line[i]
+      i++
+    }
+    return result
+  })
+  return out.join('\n')
+}
+
 export function renderMarkdown(source: string): string {
-  return DOMPurify.sanitize(String(processor.processSync(source)), {
+  return DOMPurify.sanitize(String(processor.processSync(normalizeMathDelimiters(source))), {
     ADD_TAGS: ['eq', 'eqn', 'section', 'annotation', 'details', 'summary', 'kbd'],
     FORBID_TAGS: ['style', 'form', 'iframe']
   })

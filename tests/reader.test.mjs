@@ -73,6 +73,50 @@ function installMock() {
             '',
             '负例：<script>alert(1)</script> <iframe></iframe> <kbd onclick="x()">no</kbd> 泛型 List<T> 与 <token>'
           ].join('\n')
+          if (args.path.endsWith('Suite.md')) return [
+            '## 小节',
+            '',
+            '## 小节',
+            '',
+            '行内美元 $a + b$，行内括号 \\(c + d\\)，带空格 \\( e + f \\)，代码 `\\(code\\)`。',
+            '',
+            '$$x^2 + y^2$$',
+            '',
+            '\\[E = mc^2\\]',
+            '',
+            '\\[',
+            '\\int_0^1 x\\,dx',
+            '\\]',
+            '',
+            '| 列1 | 列2 |',
+            '| --- | --- |',
+            '| A | B |',
+            '',
+            '删除线 ~~old~~，自动链接 https://example.org/auto',
+            '',
+            '- [x] 已完成',
+            '- [ ] 未完成',
+            '',
+            '> [!NOTE]',
+            '> 提示正文',
+            '',
+            '> [!WARNING]',
+            '> 警告正文',
+            '',
+            '> 普通引用',
+            '',
+            '![图](./a.png) 与 [bad](javascript:alert(1))',
+            '',
+            '```js',
+            'const x = 1',
+            '// \\[notmath\\]',
+            '```',
+            '',
+            '```mermaid',
+            'flowchart LR',
+            '  A --> B',
+            '```'
+          ].join('\n')
           return doc
         case 'write_markdown_file':
           window.writes.push(args)
@@ -438,6 +482,71 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
     assert.ok(res.negText.includes('<script>alert(1)</script>'))
     assert.ok(res.negText.includes('List<T>'))
     assert.ok(res.negText.includes('<token>'))
+  })
+  await t.test('community Markdown regression suite (math, GFM, alerts, anchors, code, security)', async () => {
+    await page.evaluate(() => window.emitFixture('open-files', ['D:/Docs/Suite.md']))
+    await page.waitForSelector('.tab.active [title="D:/Docs/Suite.md"]')
+    await page.waitForSelector('article .katex')
+    const r = await page.evaluate(() => {
+      const a = document.querySelector('article')
+      const mathP = [...a.querySelectorAll('p')].find(p => p.textContent.includes('行内美元'))
+      const inlineKatex = mathP?.querySelectorAll('.katex').length ?? 0
+      const inlineCodeText = mathP?.querySelector('code')?.textContent ?? ''
+      const displayKatex = a.querySelectorAll('.katex-display').length
+      const allKatex = a.querySelectorAll('.katex').length
+      const h2Ids = [...a.querySelectorAll('h2')].map(h => h.id)
+      const tableCells = [...a.querySelectorAll('table th, table td')].map(el => el.textContent.trim())
+      const delText = a.querySelector('del')?.textContent ?? ''
+      const autoLink = a.querySelector('a[data-link="https://example.org/auto"]')
+      const checkboxes = [...a.querySelectorAll('input[type="checkbox"]')].map(el => el.checked)
+      const alerts = [...a.querySelectorAll('blockquote.alert')].map(b => ({
+        cls: b.className,
+        title: b.querySelector('.alert-title')?.textContent?.trim()
+      }))
+      const plainQuote = a.querySelectorAll('blockquote:not(.alert)').length
+      const img = a.querySelector('img[data-source="./a.png"]')
+      const badLink = [...a.querySelectorAll('a')].find(el => el.textContent === 'bad')
+      const jsCode = a.querySelector('.code-wrap code')?.textContent ?? ''
+      const hasJsKeyword = !!a.querySelector('.code-wrap .hljs-keyword')
+      const hasMermaid = !!a.querySelector('pre.diagram')
+      return {
+        inlineKatex,
+        inlineCodeText,
+        displayKatex,
+        allKatex,
+        h2Ids,
+        tableCells,
+        delText,
+        autoHref: autoLink?.getAttribute('href'),
+        checkboxes,
+        alerts,
+        plainQuote,
+        imgHasRawSrc: img?.hasAttribute('src') ?? null,
+        badHref: badLink?.getAttribute('href') ?? null,
+        jsCode,
+        hasJsKeyword,
+        hasMermaid
+      }
+    })
+    assert.deepEqual(r.h2Ids, ['小节', '小节-1'])
+    assert.equal(r.inlineKatex, 3)
+    assert.equal(r.inlineCodeText, '\\(code\\)')
+    assert.equal(r.displayKatex, 3)
+    assert.equal(r.allKatex, 6)
+    assert.deepEqual(r.tableCells, ['列1', '列2', 'A', 'B'])
+    assert.equal(r.delText, 'old')
+    assert.equal(r.autoHref, '#')
+    assert.deepEqual(r.checkboxes, [true, false])
+    assert.deepEqual(r.alerts, [
+      { cls: 'alert note', title: 'NOTE' },
+      { cls: 'alert warning', title: 'WARNING' }
+    ])
+    assert.equal(r.plainQuote, 1)
+    assert.equal(r.imgHasRawSrc, false)
+    assert.ok(!String(r.badHref ?? '').toLowerCase().startsWith('javascript:'))
+    assert.ok(r.jsCode.includes('\\[notmath\\]'))
+    assert.equal(r.hasJsKeyword, true)
+    assert.equal(r.hasMermaid, true)
   })
   assert.deepEqual(errors, [])
 })

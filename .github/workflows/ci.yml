@@ -38,5 +38,10 @@ jobs:
           workspaces: src-tauri
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Run UI regression tests (Edge)
+        shell: pwsh
+        run: |
+          $env:VEKMD_UI = "1"
+          pnpm test
       - working-directory: src-tauri
         run: cargo test --no-default-features
