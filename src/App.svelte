@@ -417,7 +417,7 @@
     const key = event.key.toLowerCase()
     if (key === 'e' && !event.shiftKey) {
       event.preventDefault()
-      if (activeTab) activeTab.mode = activeTab.mode === 'preview' ? 'raw' : 'preview'
+      if (activeTab) changeMode(activeTab.mode === 'preview' ? 'raw' : 'preview')
       return
     }
     if (key === 'w' && !event.shiftKey) {
@@ -474,7 +474,9 @@
   }
 
   function changeMode(mode: ViewMode) {
-    if (activeTab) activeTab.mode = mode
+    if (!activeTab || activeTab.mode === mode) return
+    view?.prepareModeSwitch(mode)
+    activeTab.mode = mode
   }
 </script>
 

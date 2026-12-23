@@ -49,6 +49,49 @@
   let frame: number | undefined
   let jumpTimer: ReturnType<typeof setTimeout> | undefined
 
+  let pendingScroll = $state.raw<{ path: string; line: number; ratio: number }>()
+
+  // A cached tab can replace the document while CodeMirror is still loading.
+  $effect.pre(() => {
+    if (pendingScroll && (pendingScroll.path !== tab.path || preview || search)) {
+      pendingScroll = undefined
+    }
+  })
+
+  function getReadingPosition(): { line: number; ratio: number } | undefined {
+    if (!preview || !reader) return
+    if (reader.scrollTop <= 2) return { line: 1, ratio: 0 }
+
+    const maxScroll = reader.scrollHeight - reader.clientHeight
+    const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, reader.scrollTop / maxScroll)) : 0
+    const anchorY = reader.getBoundingClientRect().top + 16
+    let line = 0
+    for (const block of reader.querySelectorAll<HTMLElement>('article.md [data-line]')) {
+      const start = Number(block.dataset.line)
+      if (!(start > 0) || block.closest('.heading-folded-content') ||
+          block.parentElement?.closest('details:not([open])')) continue
+      const rect = block.getBoundingClientRect()
+      if (!rect.height || rect.bottom < anchorY || getComputedStyle(block).visibility === 'hidden') continue
+      if (rect.top > anchorY) return { line: line || start, ratio }
+
+      // Later matching descendants give a tighter range than their container.
+      const end = block.matches('details:not([open])') ? start : Number(block.dataset.lineEnd)
+      const progress = (anchorY - rect.top) / rect.height
+      line = end > start ? start + Math.round(progress * (end - start)) : start
+    }
+    return { line, ratio }
+  }
+
+  export function prepareModeSwitch(mode: ViewMode) {
+    const position = mode === 'raw' && preview && !search ? getReadingPosition() : undefined
+    pendingScroll = position && { path: tab.path, ...position }
+  }
+
+  function showSource() {
+    pendingScroll = undefined
+    changeMode('raw')
+  }
+
   function finishJump() {
     if (jumpTimer === undefined) return
     clearTimeout(jumpTimer)
@@ -230,7 +273,7 @@
 
 {#if search}
   {#key search}
-    <SearchBar {reader} {content} {source} mode={tab.mode} {editor} showSource={() => changeMode('raw')}
+    <SearchBar {reader} {content} {source} mode={tab.mode} {editor} {showSource}
       initialQuery={search.initialQuery} focusId={search.focusId} close={closeSearch} />
   {/key}
 {/if}
@@ -243,7 +286,7 @@
     </div>
   {:else}
     <div class="editor-wrap doc-enter">
-      <Editor bind:this={editor} value={source} autoFocus={!search}
+      <Editor bind:this={editor} value={source} autoFocus={!search} bind:initialScroll={pendingScroll}
         onChange={next => onEdit?.(next)} onSave={() => onSave?.()} />
     </div>
   {/if}

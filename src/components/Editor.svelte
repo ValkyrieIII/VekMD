@@ -2,9 +2,10 @@
   import { onMount } from 'svelte'
   import type { EditorView } from '@codemirror/view'
 
-  let { value, autoFocus, onChange, onSave }: {
+  let { value, autoFocus, initialScroll = $bindable(), onChange, onSave }: {
     value: string
     autoFocus: boolean
+    initialScroll?: { line: number; ratio: number }
     onChange: (next: string) => void
     onSave: () => void
   } = $props()
@@ -131,6 +132,20 @@
 
       view = new EditorView({ state, parent: host })
       loading = false
+      if (initialScroll) {
+        const { line, ratio } = initialScroll
+        initialScroll = undefined
+        const lines = state.doc.lines
+        const target = line > 0 ? line : Math.round(1 + ratio * (lines - 1))
+        const targetLine = Math.max(1, Math.min(lines, target))
+        if (targetLine > 1) {
+          const anchor = state.doc.line(targetLine).from
+          view.dispatch({
+            selection: { anchor },
+            effects: EditorView.scrollIntoView(anchor, { y: 'start', yMargin: 20 })
+          })
+        }
+      }
       if (autoFocus) view.focus()
     })()
 

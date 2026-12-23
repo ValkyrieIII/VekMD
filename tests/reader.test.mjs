@@ -201,6 +201,62 @@ test('Edge reader interactions', { skip: !process.env.VEKMD_UI }, async t => {
     await page.waitForSelector('article #middle')
   })
 
+  await t.test('preview reading position follows both edit shortcuts', async () => {
+    for (const switchToEdit of [
+      () => press('Control+e'),
+      async () => {
+        await page.locator('.breadcrumb-bar').hover()
+        await page.locator('.seg-btn:text-is("Edit")').click()
+      }
+    ]) {
+      const range = await page.locator('article #middle').evaluate(el => {
+        el.scrollIntoView({ block: 'start', behavior: 'instant' })
+        return [el.dataset.line, el.dataset.lineEnd]
+      })
+      assert.deepEqual(range, ['75', '75'])
+      await switchToEdit()
+      await page.waitForFunction(() => {
+        const scroller = document.querySelector('.cm-scroller')
+        if (!scroller?.scrollTop) return false
+        const top = scroller.getBoundingClientRect().top
+        return [...scroller.querySelectorAll('.cm-line')].some(line => {
+          const offset = line.getBoundingClientRect().top - top
+          return offset >= 0 && offset < 60 && line.textContent.includes('## Middle')
+        })
+      })
+      await press('Control+e')
+      await page.waitForSelector('article #middle')
+    }
+
+    await page.locator('.reader-scroll').evaluate(el => { el.scrollTop = 0 })
+    await press('Control+e')
+    assert.equal(await page.locator('.cm-scroller').evaluate(el => el.scrollTop), 0)
+    await press('Control+e')
+    await page.waitForSelector('article #middle')
+  })
+
+  await t.test('cached tabs never reuse a previous preview scroll request', async () => {
+    const selectTab = name => page.locator('.tab-name[title="D:/Docs/' + name + '.md"]').click()
+    await page.locator('article #middle').evaluate(el => el.scrollIntoView({ behavior: 'instant' }))
+    await press('Control+e')
+    await page.waitForFunction(() => document.querySelector('.cm-scroller')?.scrollTop > 0)
+
+    // Remount both a different raw document and the original via a cached preview.
+    for (const name of ['0', '2']) {
+      await selectTab('Start')
+      await page.waitForSelector('article #home')
+      await selectTab(name)
+      await page.waitForSelector('.cm-content:focus')
+      const position = await page.locator('.cm-scroller').evaluate(async el => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        return [el.scrollTop, el.querySelector('.cm-activeLine')?.textContent]
+      })
+      assert.deepEqual(position, [0, '# Start'])
+    }
+    await press('Control+e')
+    await page.waitForSelector('article #middle')
+  })
+
   await t.test('outline follows scroll, skips folded headings and holds click selection', async () => {
     await page.locator('#middle').evaluate(el => el.scrollIntoView())
     await active('Middle')
