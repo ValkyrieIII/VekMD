@@ -122,6 +122,7 @@
   })
   $effect(() => {
     document.documentElement.style.setProperty('--doc-font-size', fontSize + 'px')
+    document.documentElement.style.setProperty('--doc-zoom', String(fontSize / 14))
     localStorage.setItem('fontSize', String(fontSize))
   })
   $effect(() => localStorage.setItem('recent', JSON.stringify(recent)))

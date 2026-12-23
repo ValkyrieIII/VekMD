@@ -893,6 +893,7 @@ article.md .diagram svg {
   width: auto;
   height: auto;
   margin: 12px auto;
+  zoom: var(--doc-zoom, 1);
 }
 article.md blockquote:not(.alert) {
   border-left: 3px solid var(--border-strong);
