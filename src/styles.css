@@ -986,7 +986,19 @@ article.md .task-list-item { list-style: none; }
   gap: 6px;
   color: var(--text-muted);
 }
-.empty-brand svg { opacity: 0.4; }
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  background: url('./assets/logo-light.svg') center / contain no-repeat;
+  pointer-events: none;
+}
+html.dark .brand-mark { background-image: url('./assets/logo-dark.svg'); }
+.brand-btn .brand-mark {
+  width: 18px;
+  height: 18px;
+  background-image: url('./assets/logo-light-small.svg');
+}
+html.dark .brand-btn .brand-mark { background-image: url('./assets/logo-dark-small.svg'); }
 .empty-title {
   font-size: 16px;
   font-weight: 600;

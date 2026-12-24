@@ -6,6 +6,8 @@
 
 面向 Windows 的轻量 Markdown 阅读与编辑器，基于 **Tauri v2 + Rust + Svelte 5**。界面与交互参考了Google Antigravity，按个人审美习惯设计，偏向克制、紧凑，启动快、占用低。
 
+[Logo 设计手记 · 线与线之间](docs/logo.md)
+
 ![VekMD 深色主题预览](docs/screenshot-dark.png)
 
 <details>

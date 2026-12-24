@@ -56,9 +56,7 @@
   <div class="top-left" class:compact={!sidebar} data-tauri-drag-region>
     <div class="menu-anchor" class:open={menu} bind:this={anchor}>
       <button class="icon-btn brand-btn" class:active={menu} title="VekMD 菜单" aria-expanded={menu} onclick={() => menu = !menu}>
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-          <path d="M4 19L12 4L20 19L16 19L12 11.5L8 19H4Z" fill="currentColor" />
-        </svg>
+        <span class="brand-mark" aria-hidden="true"></span>
       </button>
       <div class="menu-dropdown">
         <div class="menu-group-label">文件</div>

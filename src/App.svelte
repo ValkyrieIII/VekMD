@@ -525,9 +525,7 @@
           {/if}
         {:else}
           <div class="empty-brand">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none">
-              <path d="M4 19L12 4L20 19L16 19L12 11.5L8 19H4Z" fill="currentColor" />
-            </svg>
+            <span class="brand-mark" aria-hidden="true"></span>
             <div class="empty-title">VekMD</div>
             <div class="empty-sub">轻量 Markdown 阅读器</div>
           </div>
