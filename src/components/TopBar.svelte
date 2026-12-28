@@ -6,7 +6,7 @@
   import type { DownloadProgress } from '../lib/updater'
   import type { Action, Tab } from '../types'
 
-  let { tabs, active, dirtyPaths = [], sidebar, updateReady = null, updateProgress = null, installingUpdate = false, dispatch, select, close, onUpdate }: {
+  let { tabs, active, dirtyPaths = [], sidebar, updateReady = null, updateProgress = null, installingUpdate = false, dispatch, select, close, report, onUpdate }: {
     tabs: Tab[]
     active: string
     dirtyPaths?: string[]
@@ -17,6 +17,7 @@
     dispatch: (action: Action) => void
     select: (tab: Tab) => void
     close: (tab: Tab) => void
+    report?: (message: string) => void
     onUpdate?: () => void
   } = $props()
 
@@ -142,7 +143,7 @@
         </svg>
       {/if}
     </button>
-    <button class="win-btn close" title="关闭" aria-label="关闭" onclick={() => win?.close()}>
+    <button class="win-btn close" title="关闭" aria-label="关闭" onclick={() => { void win?.close().catch(reason => report?.('关闭窗口失败：' + String(reason))) }}>
       <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.1">
         <line x1="0.5" y1="0.5" x2="9.5" y2="9.5" />
         <line x1="9.5" y1="0.5" x2="0.5" y2="9.5" />

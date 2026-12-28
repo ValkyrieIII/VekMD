@@ -254,29 +254,21 @@
     const win = getCurrentWindow()
     let disposed = false
     let closing = false
-    let offClose: Promise<UnlistenFn> | undefined = win.onCloseRequested(handleClose)
-    async function handleClose(event: CloseRequestedEvent) {
-      // Tauri 默认放行会调用 destroy，当前窗口只授权了 close。
+    const offClose = win.onCloseRequested(async (event: CloseRequestedEvent) => {
+      if (disposed || !dirtyPaths.length) return
       event.preventDefault()
-      if (closing || disposed) return
+      if (closing) return
       closing = true
-      if (dirtyPaths.length && !await confirmDiscard('有未保存的修改，确定关闭窗口并放弃修改吗？')) {
-        closing = false
-        return
-      }
-      if (disposed || !offClose) return
       try {
-        const pending = offClose
-        offClose = undefined
-        const remove = await pending
-        await remove()
-        await win.close()
+        if (!await confirmDiscard('有未保存的修改，确定关闭窗口并放弃修改吗？')) return
+        if (disposed) return
+        await win.destroy()
       } catch (reason) {
-        closing = false
-        if (!disposed) offClose = win.onCloseRequested(handleClose)
         report(String(reason))
+      } finally {
+        closing = false
       }
-    }
+    })
 
     const events = [
       listen<string[]>('open-files', event => openFiles(event.payload)),
@@ -308,7 +300,7 @@
       clearTimeout(timer)
       clearTimeout(updateTimer)
       disposed = true
-      void offClose?.then(remove => remove())
+      void offClose.then(remove => remove())
       for (const off of events) void off.then(remove => remove())
     }
   })
@@ -496,7 +488,7 @@
 <svelte:window onkeydown={shortcut} onwheel={handleWheel} />
 <div class="shell" class:panel-pulse={contentPulse}>
   <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {updateReady} {updateProgress} {installingUpdate}
-    {dispatch} {select} {close} onUpdate={() => void handleRestartToUpdate()} />
+    {dispatch} {select} {close} {report} onUpdate={() => void handleRestartToUpdate()} />
   <Sidebar {root} {recent} active={current} visible={sidebar} {dispatch} {report}
     open={path => openFiles([path])}
     onUp={() => { const parent = dirname(root); if (parent && parent !== root) root = parent }}
