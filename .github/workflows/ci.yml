@@ -3,10 +3,42 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      skip_all: ${{ steps.detect.outputs.skip_all }}
+      frontend: ${{ steps.detect.outputs.frontend }}
+      ui: ${{ steps.detect.outputs.ui }}
+      rust: ${{ steps.detect.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: detect
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: node .github/scripts/check-version-bump.mjs
+
   frontend:
+    needs: changes
+    if: needs.changes.outputs.skip_all != 'true' && needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,11 +49,22 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('pnpm-lock.yaml') }}
+      - run: pnpm install --prefer-offline --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+          retention-days: 1
 
-  rust-windows:
+  ui-e2e:
+    needs: [changes, frontend]
+    if: needs.changes.outputs.skip_all != 'true' && needs.changes.outputs.ui == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,16 +75,28 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --prefer-offline --frozen-lockfile
+      - uses: actions/download-artifact@v4
         with:
-          workspaces: src-tauri
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+          name: frontend-dist
+          path: dist
       - name: Run UI regression tests (Edge)
         shell: pwsh
         run: |
           $env:VEKMD_UI = "1"
           pnpm test
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.skip_all != 'true' && needs.changes.outputs.rust == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: rust-windows
+          cache-on-failure: true
       - working-directory: src-tauri
         run: cargo test --no-default-features
