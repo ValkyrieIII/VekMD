@@ -35,6 +35,7 @@ function installMock() {
         case 'plugin:event|unlisten':
           listeners.delete(args.event)
           return
+        case 'plugin:window|destroy': window.closedCleanly = true; return
         case 'plugin:window|close':
           window.closedCleanly = !listeners.has('tauri://close-requested')
           return
