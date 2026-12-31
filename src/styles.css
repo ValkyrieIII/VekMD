@@ -304,6 +304,7 @@ button {
 .win-btn.close:hover { background: var(--close-hover); color: #fff; }
 
 .sidebar {
+  position: relative;
   width: var(--sidebar-w);
   min-width: 0;
   flex-shrink: 0;
@@ -327,6 +328,7 @@ button {
 }
 
 .sidebar-head {
+  position: relative;
   height: 32px;
   display: flex;
   align-items: center;
@@ -336,6 +338,12 @@ button {
   flex-shrink: 0;
 }
 .sidebar-root-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--r-xs);
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.4px;
@@ -345,6 +353,49 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sidebar-root-name:hover, .sidebar-root-name[aria-expanded="true"] {
+  background: var(--bg-hover);
+}
+.sidebar-root-name .icon { width: 12px; height: 12px; flex-shrink: 0; }
+.sidebar-root-name span, .sidebar-menu span, .sidebar-menu small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sidebar-menu {
+  position: absolute;
+  z-index: 5;
+  padding: 4px;
+  background: var(--bg-menu);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 16%);
+  color: var(--text);
+  font-size: 12px;
+}
+.sidebar-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  border-radius: var(--r-xs);
+}
+.sidebar-menu button:is(:hover, :focus-visible) { background: var(--bg-hover); }
+.sidebar-menu button[aria-current="true"] { background: var(--bg-active); color: var(--accent); }
+.sidebar-menu small { margin-top: 2px; color: var(--text-muted); }
+.folder-menu {
+  top: 100%;
+  left: 6px;
+  right: 6px;
+  max-height: 65vh;
+  overflow-y: auto;
+}
+.folder-menu button + button:last-child {
+  border-top: 1px solid var(--border);
+  margin-top: 3px;
+}
+.sidebar > .tree-context { min-width: 130px; }
 .sidebar-tools {
   display: flex;
   align-items: center;
@@ -1374,16 +1425,32 @@ article.md .diagram svg {
 }
 
 /* ── VS Code style Explorer tree rows ── */
-.tree-row.vscode-row,
-.tree-row.tree-up {
+.tree-row-wrap { position: relative; }
+.tree-row-wrap:is(:hover, :focus-within) { background: var(--bg-hover); }
+.tree-row-wrap:has(.tree-root-action) .tree-row { padding-right: 24px; }
+.tree-root-action {
+  position: absolute;
+  right: 2px;
+  top: 1px;
+  width: 21px;
+  height: 21px;
+  opacity: 0;
+  pointer-events: none;
+}
+.tree-row-wrap:is(:hover, :focus-within) .tree-root-action {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tree-row.vscode-row {
   position: relative;
   height: 23px;
   gap: 5px;
   font-size: 12.5px;
   border-radius: 2px;
 }
-.tree-row.tree-up {
-  padding-left: 8px;
+.tree-message {
+  font-size: 12px;
+  line-height: 23px;
   color: var(--text-muted);
 }
 .tree-guide {

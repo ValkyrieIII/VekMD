@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { invoke, isTauri } from '@tauri-apps/api/core'
   import { getCurrentWindow, type CloseRequestedEvent } from '@tauri-apps/api/window'
   import { listen, type UnlistenFn } from '@tauri-apps/api/event'
@@ -17,10 +17,10 @@
 
   type Session = { root: string; current: string; tabs: Tab[] }
 
-  function readRecent(): string[] {
+  function readRecent(key: 'recent' | 'recentFolders'): string[] {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem('recent') ?? '[]')
-      if (Array.isArray(saved)) return saved.filter(p => typeof p === 'string' && isMarkdown(p))
+      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+      if (Array.isArray(saved)) return saved.filter(p => typeof p === 'string' && p && (key === 'recentFolders' || isMarkdown(p)))
     } catch { /* 忽略损坏的历史记录 */ }
     return []
   }
@@ -54,7 +54,8 @@
 
   let theme = $state<Theme>(localStorage.getItem('theme') === 'light' ? 'light' : 'dark')
   let fontSize = $state(savedFont >= 11 && savedFont <= 24 ? savedFont : 14)
-  let recent = $state(readRecent())
+  let recent = $state(readRecent('recent'))
+  let recentFolders = $state(readRecent('recentFolders'))
   let sidebar = $state(true)
   let outline = $state(true)
   let contentPulse = $state(false)
@@ -139,6 +140,13 @@
   })
   $effect(() => localStorage.setItem('recent', JSON.stringify(recent)))
   $effect(() => {
+    const folders = [root, ...untrack(() => [...recentFolders])].filter(Boolean)
+    const keys = folders.map(path => pathKey(path).replace(/\/+$/, ''))
+    const next = folders.filter((_, i) => keys.indexOf(keys[i]) === i).slice(0, 8)
+    recentFolders = next
+    localStorage.setItem('recentFolders', JSON.stringify(next))
+  })
+  $effect(() => {
     localStorage.setItem('session', JSON.stringify({ root, current, tabs }))
   })
 
@@ -183,8 +191,7 @@
       current = tab.path
     }
     if (fragment) tab.mode = 'preview'
-    const rootKey = pathKey(root).replace(/\/$/, '')
-    if (!root || !key.startsWith(rootKey + '/')) root = dirname(current)
+    if (!root) root = dirname(current)
     void read(current, fragment)
   }
 
@@ -486,10 +493,10 @@
 </script>
 
 <svelte:window onkeydown={shortcut} onwheel={handleWheel} />
-<div class="shell" class:panel-pulse={contentPulse}>
+<div class={['shell', { 'panel-pulse': contentPulse }]}>
   <TopBar {tabs} active={current} {dirtyPaths} {sidebar} {updateReady} {updateProgress} {installingUpdate}
     {dispatch} {select} {close} {report} onUpdate={() => void handleRestartToUpdate()} />
-  <Sidebar {root} {recent} active={current} visible={sidebar} {dispatch} {report}
+  <Sidebar {root} {recentFolders} {recent} active={current} visible={sidebar} {dispatch} {report}
     open={path => openFiles([path])}
     onUp={() => { const parent = dirname(root); if (parent && parent !== root) root = parent }}
     onEnter={dir => { root = dir }} />

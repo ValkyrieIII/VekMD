@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn lists_workspace_markdown_recursively() {
+    let dir = env::temp_dir().join(format!("vekmd-list-{}", std::process::id()));
+    fs::create_dir_all(dir.join("notes/deep")).unwrap();
+    for skipped in ["node_modules", ".git", "BUILD"] {
+        fs::create_dir(dir.join(skipped)).unwrap();
+        fs::write(dir.join(skipped).join("hidden.md"), "").unwrap();
+    }
+    let nested = dir.join("notes").join("deep").join("page.MARKDOWN");
+    let top = dir.join("Z.mkd");
+    for file in [&nested, &top, &dir.join("notes/image.png")] {
+        fs::write(file, "").unwrap();
+    }
+    let files = list_dir_markdown(dir.to_string_lossy().into_owned()).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(files, [nested, top].map(|p| p.to_string_lossy().into_owned()));
+}
+
+#[test]
 fn lists_one_level_and_reads_bom_and_relative_arguments() {
     let dir = env::temp_dir().join(format!("vekmd-test-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

@@ -176,6 +176,34 @@ fn list_dir_entries(dir: String) -> Result<Vec<DirEntryItem>, String> {
     Ok(items)
 }
 
+const MAX_LIST_FILES: usize = 2000;
+
+#[tauri::command(async)]
+fn list_dir_markdown(dir: String) -> Result<Vec<String>, String> {
+    // 复用单层列表的跳过规则和文件类型检查，避免跟随符号链接。
+    let mut dirs = vec![dir.clone()];
+    let mut files = Vec::new();
+    'walk: while let Some(current) = dirs.pop() {
+        let children = match list_dir_entries(current.clone()) {
+            Ok(items) => items,
+            Err(error) if current == dir => return Err(error),
+            Err(_) => continue,
+        };
+        for item in children {
+            if item.is_dir {
+                dirs.push(item.path);
+            } else {
+                files.push(item.path);
+                if files.len() >= MAX_LIST_FILES {
+                    break 'walk;
+                }
+            }
+        }
+    }
+    files.sort_by_cached_key(|path| path.to_lowercase());
+    Ok(files)
+}
+
 #[tauri::command(async)]
 fn resolve_local_path(app: AppHandle, base_dir: String, target: String) -> Result<String, String> {
     let path = normalized(&Path::new(&base_dir).join(target))?;
@@ -261,6 +289,7 @@ pub fn run() {
             read_markdown_file,
             write_markdown_file,
             list_dir_entries,
+            list_dir_markdown,
             search_dir_markdown,
             resolve_local_path,
             watch_file,

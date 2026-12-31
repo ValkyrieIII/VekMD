@@ -17,6 +17,12 @@ test('normalize file URIs and drive paths without losing root separators', () =>
   }
   assert.equal(dirname('C:\\a.md'), 'C:\\')
   assert.equal(dirname('/a.md'), '/')
+  assert.equal(dirname('D:\\foo\\'), 'D:\\')
+  assert.equal(dirname('D:\\foo\\bar\\'), 'D:\\foo')
+  assert.equal(dirname('C:\\'), 'C:\\')
+  assert.equal(dirname('C:/'), 'C:/')
+  assert.equal(dirname('/'), '/')
+  assert.equal(dirname('/docs/sub///'), '/docs')
   assert.equal(basename('D:\\dir\\a.md'), 'a.md')
   assert.equal(pathKey('C:\\A.md'), pathKey('c:/a.md'))
 })

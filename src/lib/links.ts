@@ -32,6 +32,8 @@ export function basename(path: string): string {
 }
 
 export function dirname(path: string): string {
+  if (/^(?:[a-z]:)?[\\/]+$/i.test(path)) return path
+  path = path.replace(/[\\/]+$/, '')
   const end = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
   if (end < 0) return '.'
   return path.slice(0, end === 0 || (end === 2 && path[1] === ':') ? end + 1 : end)
